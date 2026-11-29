@@ -14,5 +14,8 @@ ClassGenerator.java and ClassReflectionGenerator.java are modified, so that a
 private, static or package-private method does not override a method of the
 same signature in a superclass or another package. StatementRenderer.java is
 also modified so that nested try statements are written as one only when the
-inner catch handler cannot throw. All other upstream class files are included
-unchanged.
+inner catch handler cannot throw. CoroutineTransformation.java,
+FlowReconstruction.java, WasmArrayConstructionOptimizer.java and
+WasmInstructionsOptimizer.java are taken unchanged from TeaVM's main branch
+after 0.17.0, for Wasm GC fixes not yet released. All other upstream class
+files are included unchanged.

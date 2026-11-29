@@ -392,6 +392,24 @@ null (`uninitialized non-defaultable local`) is fixed in TeaVM 0.17.0 by its new
 Wasm GC code generator, so no patch is carried for it;
 `SuspendingMethodLocalsTeaVmTest` stays as a regression.
 
+## Wasm GC fixes taken from TeaVM main
+
+TeaVM 0.17.0's new Wasm GC code generator has faults that TeaVM's main branch
+has since fixed but no release yet includes. With async support turned on they
+stop real Sarto code from loading, so `instanto-teavm-core-patch` takes these
+classes unchanged from main:
+
+| Fault in 0.17.0 | Fixed on main by | Class |
+| --- | --- | --- |
+| A loop that waits on a monitor, with a handler for `InterruptedException`, gives a module the browser rejects: `br_on_cast must target a branch of arity at least 1`. Sarto's `ServiceScheduler` timer loop has this shape. | 9580cb42c, with e467cda68 and 5665364bd | `FlowReconstruction` |
+| A conditional that suspends after an operand is already on the stack gives `not enough arguments on the stack for block`. | f4f1fef93, 213f0a9db, 7d182718c | `CoroutineTransformation` |
+| An array built and filled across a stack change reads past its end: `ArrayIndexOutOfBoundsException` in sarto-persistence's IndexedDB entity manager. | 79a4a9541 | `WasmArrayConstructionOptimizer`, `WasmInstructionsOptimizer` |
+
+[`SuspendingControlFlowTeaVmTest`](../instanto-teavm-core-patch/src/test/java/io/instanto/teavm/SuspendingControlFlowTeaVmTest.java)
+covers the first two on JavaScript and Wasm GC; sarto-persistence's IndexedDB
+tests cover the third. Remove these copies when a TeaVM release includes the
+commits.
+
 ## Compiler fix proposals for review
 
 The `upstream-fixes` directory holds the reproducers and draft source patches

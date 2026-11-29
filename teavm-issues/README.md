@@ -35,6 +35,17 @@ consumers.
 | --- | --- | --- |
 | The minifier lets a generated JSBody parameter name capture an identifier in the script | Not reported | [minifier.patch](../upstream-fixes/patches/minifier.patch) |
 
+## Fixed on TeaVM main, not yet released
+
+Copied unchanged from main into `instanto-teavm-core-patch`; remove the copies
+when a release includes them.
+
+| Fault in 0.17.0 | Upstream |
+| --- | --- |
+| A loop waiting on a monitor with an `InterruptedException` handler gives an invalid Wasm GC module | 9580cb42c, e467cda68, 5665364bd (`FlowReconstruction`) |
+| A conditional that suspends after an operand is on the stack gives an invalid Wasm GC module | #1380, #1393, 7d182718c (`CoroutineTransformation`) |
+| Wasm GC array construction folded across a stack change reads past the array's end | 79a4a9541 |
+
 ## Fixed in TeaVM 0.17.0
 
 Our workarounds for these are removed; their tests stay as regressions.
