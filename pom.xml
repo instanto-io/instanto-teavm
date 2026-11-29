@@ -18,7 +18,6 @@
   <properties>
     <instanto.repository>instanto-teavm</instanto.repository>
     <!-- The TeaVM release the patches are built against and tested with. -->
-    <teavm.version>0.17.0</teavm.version>
     <!-- Tests here use the patches this build produces, not published ones. -->
     <instanto-teavm.version>${project.version}</instanto-teavm.version>
   </properties>

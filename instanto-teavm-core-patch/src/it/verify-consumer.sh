@@ -49,5 +49,5 @@ if mvn -B -q -f "$fixture/pom.xml" "$@" -Dspotless.skip=true \
   echo 'Expected the compiler patch to reject a different TeaVM version.' >&2
   exit 1
 fi
-grep -q 'TeaVM compiler fixes require TeaVM 0.16.0' "$outputs/version-guard.log"
+grep -q 'TeaVM compiler fixes require TeaVM ' "$outputs/version-guard.log"
 echo 'Compiler patch: stock failure, patched compiler/test consumers, and version guard verified.'

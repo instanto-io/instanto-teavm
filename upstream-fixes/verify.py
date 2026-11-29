@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test draft TeaVM 0.16.0 fixes without changing a checkout or Maven artifacts.
 
-Requires Java 21, Maven and Chrome. Pass a TeaVM Git checkout containing tag
-0.16.0. Each invocation retains its isolated fixture and Maven log for review.
+Requires Java 21, Maven and Chrome. Pass a TeaVM Git checkout containing the version selected by the shared parent.
+Pass --baseline 0.16.0 to replay the original patches. Each invocation retains its isolated fixture and Maven log for review.
 Example: python3 upstream-fixes/verify.py --teavm-source ../teavm --level FULL
 Add --stock to reproduce failures without compiler replacements.
 """
@@ -22,7 +22,6 @@ CASES = {
     "wasm": ["PromiseTest", "PromiseVariantsTest"],
     "functor-array": ["FunctorArrayTest"],
 }
-BASELINE = "0.16.0"
 
 
 def main():
@@ -30,10 +29,15 @@ def main():
     parser.add_argument("--teavm-source", type=Path, required=True)
     parser.add_argument("--case", choices=["all", *CASES], default="all")
     parser.add_argument("--level", choices=["SIMPLE", "ADVANCED", "FULL"], default="FULL")
+    parser.add_argument("--baseline", help="An upstream tag to replay instead of the parent POM version")
     parser.add_argument("--stock", action="store_true")
     args = parser.parse_args()
     source = args.teavm_source.resolve()
     here = Path(__file__).resolve().parent
+    baseline = args.baseline or subprocess.check_output(
+        ["mvn", "-q", "-N", "help:evaluate", "-Dexpression=teavm.version", "-DforceStdout"],
+        cwd=here, text=True,
+    ).strip()
     work = Path(tempfile.mkdtemp(prefix="teavm-fix-review-"))
     fixture = work / "fixture"
     shutil.copytree(here / "src", fixture / "src")
@@ -42,7 +46,7 @@ def main():
 
     def upstream(name):
         return subprocess.check_output(
-            ["git", "show", f"{BASELINE}:{name}"], cwd=source, text=True
+            ["git", "show", f"{baseline}:{name}"], cwd=source, text=True
         )
 
     def test_source(name, content):
@@ -73,7 +77,7 @@ def main():
     if "field" in cases:
         prefix = "core/src/test/"
         names = subprocess.check_output(
-            ["git", "ls-tree", "-r", "--name-only", BASELINE, prefix], cwd=source, text=True
+            ["git", "ls-tree", "-r", "--name-only", baseline, prefix], cwd=source, text=True
         ).splitlines()
         for name in names:
             if ("repeated-field-read-elimination/" in name
@@ -97,10 +101,10 @@ def main():
     configuration = upstream(name).replace("TeaVMOptimizationLevel.SIMPLE", "TeaVMOptimizationLevel." + args.level)
     test_source("org/teavm/junit/TeaVMTestConfiguration.java", configuration)
     tests = [test for case in cases for test in CASES[case]]
-    command = ["mvn", "-Dspotless.skip=true", "-Dtest=" + ",".join(tests),
+    command = ["mvn", f"-Dteavm.version={baseline}", "-Dspotless.skip=true", "-Dtest=" + ",".join(tests),
                "-Dteavm.junit.optimized=false", "-Dteavm.junit.minified=true", "test"]
     log = work / "maven.log"
-    print(f"{args.case}: {'stock' if args.stock else 'patched'} {BASELINE}, {args.level}", flush=True)
+    print(f"{args.case}: {'stock' if args.stock else 'patched'} {baseline}, {args.level}", flush=True)
     print(f"Fixture: {fixture}\nLog: {log}", flush=True)
     with log.open("w") as output:
         result = subprocess.run(command, cwd=fixture, stdout=output, stderr=subprocess.STDOUT)

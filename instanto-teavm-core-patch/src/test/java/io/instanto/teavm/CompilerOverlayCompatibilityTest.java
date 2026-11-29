@@ -30,7 +30,8 @@ public class CompilerOverlayCompatibilityTest {
       var resource = resources.nextElement();
       if (resource.getProtocol().equals("jar")) {
         var jar = ((JarURLConnection) resource.openConnection()).getJarFile();
-        if (jar.getName().endsWith("teavm-core-0.17.0.jar")) upstream = jar;
+        if (Path.of(jar.getName()).getFileName().toString().startsWith("teavm-core-"))
+          upstream = jar;
       }
     }
     assertNotNull("Exact upstream core must be present on the test classpath", upstream);

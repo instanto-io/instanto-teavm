@@ -15,24 +15,22 @@
   <artifactId>instanto-teavm-core-patch</artifactId>
   <version>0.17.0-SNAPSHOT</version>
   <name>Instanto TeaVM Core Patch</name>
-  <description>TeaVM 0.16.0 core with exception-safe class initialization elimination and virtual method selection fixes.</description>
+  <description>TeaVM core with exception-safe class initialization elimination and virtual method selection fixes.</description>
   <properties>
     <instanto.repository>instanto-teavm</instanto.repository>
-    <!-- This is an exact upstream binary baseline, not a consumer override. -->
-    <patched.teavm.version>0.17.0</patched.teavm.version>
   </properties>
   <dependencies>
     <dependency>
       <groupId>org.teavm</groupId><artifactId>teavm-core</artifactId>
-      <version>${patched.teavm.version}</version><scope>provided</scope>
+      <version>${teavm.version}</version><scope>provided</scope>
     </dependency>
     <dependency>
       <groupId>org.teavm</groupId><artifactId>teavm-classlib</artifactId>
-      <version>${patched.teavm.version}</version><scope>test</scope>
+      <version>${teavm.version}</version><scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.teavm</groupId><artifactId>teavm-junit</artifactId>
-      <version>${patched.teavm.version}</version><scope>test</scope>
+      <version>${teavm.version}</version><scope>test</scope>
     </dependency>
     <dependency>
       <groupId>junit</groupId><artifactId>junit</artifactId>
@@ -41,6 +39,19 @@
   </dependencies>
   <build>
     <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions><execution>
+          <id>match-upstream-patch-version</id>
+          <goals><goal>enforce</goal></goals>
+          <configuration><rules><requireProperty>
+            <property>project.version</property>
+            <regex>\Q${teavm.version}\E(-SNAPSHOT)?</regex>
+            <regexMessage>The patch artifact version must match the upstream TeaVM version ${teavm.version}.</regexMessage>
+          </requireProperty></rules></configuration>
+        </execution></executions>
+      </plugin>
       <plugin>
         <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId>
         <version>3.6.1</version>
@@ -59,7 +70,7 @@
               <artifactItems>
                 <artifactItem>
                   <groupId>org.teavm</groupId><artifactId>teavm-core</artifactId>
-                  <version>${patched.teavm.version}</version>
+                  <version>${teavm.version}</version>
                   <outputDirectory>${project.build.outputDirectory}</outputDirectory>
                   <excludes>org/teavm/dependency/VirtualCallConsumer*.class,org/teavm/dependency/FastVirtualCallConsumer*.class,org/teavm/model/optimization/Devirtualization*.class,org/teavm/model/optimization/Inlining.class,org/teavm/model/optimization/Inlining$*.class,org/teavm/model/analysis/ClassInference*.class,org/teavm/backend/javascript/rendering/Renderer.class,org/teavm/backend/javascript/rendering/Renderer$*.class,org/teavm/backend/javascript/rendering/StatementRenderer.class,org/teavm/backend/javascript/rendering/StatementRenderer$*.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider$*.class,org/teavm/model/classes/VirtualTableBuilder.class,org/teavm/model/classes/VirtualTableBuilder$*.class,org/teavm/model/classes/VirtualTableProvider.class,org/teavm/model/classes/VirtualTableProvider$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider$*.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator.class,org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.class,org/teavm/backend/wasm/generate/methods/WasmCodeGenerator$*.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator$*.class,org/teavm/backend/c/generate/CodeGenerationVisitor.class,org/teavm/backend/c/generate/CodeGenerationVisitor$*.class,org/teavm/backend/c/generate/ClassGenerator.class,org/teavm/backend/c/generate/ClassGenerator$*.class,org/teavm/backend/c/generate/ClassReflectionGenerator.class,org/teavm/backend/c/generate/ClassReflectionGenerator$*.class</excludes>
                 </artifactItem>

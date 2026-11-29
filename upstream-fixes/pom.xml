@@ -3,6 +3,12 @@
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.instanto</groupId>
+    <artifactId>instanto-org-pom</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath/>
+  </parent>
   <!-- Standalone proposal test fixture, prepared by verify.py outside the reactor. -->
   <groupId>example</groupId>
   <artifactId>teavm-proposed-fixes</artifactId>
@@ -12,7 +18,6 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.deploy.skip>true</maven.deploy.skip>
-    <teavm.version>0.16.0</teavm.version>
     <teavm.junit.js>true</teavm.junit.js>
     <teavm.junit.wasm-gc>true</teavm.junit.wasm-gc>
     <teavm.junit.optimized>true</teavm.junit.optimized>
@@ -55,4 +60,12 @@
       </plugin>
     </plugins>
   </build>
+  <repositories>
+    <repository>
+      <id>forgejo-instanto</id>
+      <url>https://packages.instanto.io/api/packages/instanto-io/maven</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>true</enabled></snapshots>
+    </repository>
+  </repositories>
 </project>
