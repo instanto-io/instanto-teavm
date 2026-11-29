@@ -12,6 +12,9 @@
  *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
+ *
+ *  Modified by Carl Stainton, 2026: virtual calls use the method's slot name, and nested try
+ *  statements are flattened only when the inner handler cannot throw.
  */
 package org.teavm.backend.javascript.rendering;
 
@@ -650,64 +653,129 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
     }
   }
 
+  // Long operations are written inline rather than as calls to runtime functions, since JS engines
+  // generate efficient code for BigInt arithmetic wrapped into asIntN(64, ...) only when they see
+  // the whole
+  // expression, and they don't always inline small functions into large ones.
+  private void visitLongBinary(BinaryExpr expr, String op) {
+    if (expr.getLocation() != null) {
+      pushLocation(expr.getLocation());
+    }
+    writer.appendFunction("Long_asIntN").append("(64,").ws();
+    precedence = Precedence.min();
+    visitBinary(
+        expr.getOperation(),
+        op,
+        () -> expr.getFirstOperand().acceptVisitor(this),
+        () -> expr.getSecondOperand().acceptVisitor(this));
+    writer.append(")");
+    if (expr.getLocation() != null) {
+      popLocation();
+    }
+  }
+
+  private void visitLongShift(BinaryExpr expr, String function) {
+    if (!(expr.getSecondOperand() instanceof ConstantExpr)
+        || !(((ConstantExpr) expr.getSecondOperand()).getValue() instanceof Integer)) {
+      visitBinaryFunction(expr, function);
+      return;
+    }
+    var shift = (Integer) ((ConstantExpr) expr.getSecondOperand()).getValue() & 63;
+    if (expr.getLocation() != null) {
+      pushLocation(expr.getLocation());
+    }
+    if (shift == 0) {
+      expr.getFirstOperand().acceptVisitor(this);
+    } else {
+      // Passing shift amount as BigInt literal allows JS engines to produce much more efficient
+      // code.
+      // JS engines can do this only when shift is written inline, since they don't always inline
+      // small functions into large ones.
+      writer.appendFunction("Long_asIntN").append("(64,").ws();
+      if (expr.getOperation() == BinaryOperation.UNSIGNED_RIGHT_SHIFT) {
+        writer.appendFunction("Long_asUintN").append("(64,").ws();
+        precedence = Precedence.min();
+        expr.getFirstOperand().acceptVisitor(this);
+        writer.append(")").ws().append(">>").ws().append(shift + "n");
+      } else {
+        precedence = Precedence.min();
+        visitBinary(
+            expr.getOperation(),
+            expr.getOperation() == BinaryOperation.LEFT_SHIFT ? "<<" : ">>",
+            () -> expr.getFirstOperand().acceptVisitor(this),
+            () -> writer.append(shift + "n"));
+      }
+      writer.append(")");
+    }
+    if (expr.getLocation() != null) {
+      popLocation();
+    }
+  }
+
   @Override
   public void visit(BinaryExpr expr) {
     if (expr.getType() == OperationType.LONG) {
       switch (expr.getOperation()) {
         case ADD:
-          visitBinaryFunction(expr, "Long_add");
+          visitLongBinary(expr, "+");
           break;
         case SUBTRACT:
-          visitBinaryFunction(expr, "Long_sub");
+          visitLongBinary(expr, "-");
           break;
         case MULTIPLY:
-          visitBinaryFunction(expr, "Long_mul");
+          visitLongBinary(expr, "*");
           break;
         case DIVIDE:
-          visitBinaryFunction(expr, "Long_div");
+          visitLongBinary(expr, "/");
           break;
         case MODULO:
-          visitBinaryFunction(expr, "Long_rem");
+          visitLongBinary(expr, "%");
+          break;
+        case DIVIDE_CHECKED:
+          visitBinaryFunction(expr, "$rt_checkedLdiv");
+          break;
+        case MODULO_CHECKED:
+          visitBinaryFunction(expr, "$rt_checkedLrem");
           break;
         case BITWISE_OR:
-          visitBinaryFunction(expr, "Long_or");
+          visitLongBinary(expr, "|");
           break;
         case BITWISE_AND:
-          visitBinaryFunction(expr, "Long_and");
+          visitLongBinary(expr, "&");
           break;
         case BITWISE_XOR:
-          visitBinaryFunction(expr, "Long_xor");
+          visitLongBinary(expr, "^");
           break;
         case LEFT_SHIFT:
-          visitBinaryFunction(expr, "Long_shl");
+          visitLongShift(expr, "Long_shl");
           break;
         case RIGHT_SHIFT:
-          visitBinaryFunction(expr, "Long_shr");
+          visitLongShift(expr, "Long_shr");
           break;
         case UNSIGNED_RIGHT_SHIFT:
-          visitBinaryFunction(expr, "Long_shru");
+          visitLongShift(expr, "Long_shru");
           break;
         case COMPARE_LESS:
         case COMPARE_GREATER:
           visitBinaryFunction(expr, "Long_compare");
           break;
         case EQUALS:
-          visitBinaryFunction(expr, "Long_eq");
+          visitBinary(expr, "===", false);
           break;
         case NOT_EQUALS:
-          visitBinaryFunction(expr, "Long_ne");
+          visitBinary(expr, "!==", false);
           break;
         case LESS:
-          visitBinaryFunction(expr, "Long_lt");
+          visitBinary(expr, "<", false);
           break;
         case LESS_OR_EQUALS:
-          visitBinaryFunction(expr, "Long_le");
+          visitBinary(expr, "<=", false);
           break;
         case GREATER:
-          visitBinaryFunction(expr, "Long_gt");
+          visitBinary(expr, ">", false);
           break;
         case GREATER_OR_EQUALS:
-          visitBinaryFunction(expr, "Long_ge");
+          visitBinary(expr, ">=", false);
           break;
         default:
           break;
@@ -734,6 +802,12 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
           break;
         case MODULO:
           visitBinary(expr, "%", expr.getType() == OperationType.INT);
+          break;
+        case DIVIDE_CHECKED:
+          visitBinaryFunction(expr, "$rt_checkedIdiv");
+          break;
+        case MODULO_CHECKED:
+          visitBinaryFunction(expr, "$rt_checkedIrem");
           break;
         case EQUALS:
           if (expr.getType() == OperationType.INT) {
@@ -806,8 +880,8 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
       case NOT:
         {
           if (expr.getType() == OperationType.LONG) {
-            writer.appendFunction("Long_not").append("(");
-            precedence = Precedence.min();
+            writer.appendFunction("Long_asIntN").append("(64,").ws().append("~");
+            precedence = Precedence.UNARY;
             expr.getOperand().acceptVisitor(this);
             writer.append(')');
           } else {
@@ -825,8 +899,8 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
         }
       case NEGATE:
         if (expr.getType() == OperationType.LONG) {
-          writer.appendFunction("Long_neg").append("(");
-          precedence = Precedence.min();
+          writer.appendFunction("Long_asIntN").append("(64,").ws().append("-");
+          precedence = Precedence.UNARY;
           expr.getOperand().acceptVisitor(this);
           writer.append(')');
         } else if (expr.getType() == OperationType.INT) {
@@ -963,12 +1037,28 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
       case LONG:
         switch (expr.getTarget()) {
           case INT:
+            var outerPrecedence = precedence;
             precedence = Precedence.MEMBER_ACCESS;
-            Expr longShifted = extractLongRightShiftedBy32(expr.getValue());
-            if (longShifted != null) {
+            var longShift = extractLongRightShiftBy32OrMore(expr.getValue());
+            if (longShift != null) {
+              // (int) (a >> n), where n >= 32, takes bits from high word only,
+              // which is cheaper than shifting BigInt and then converting it to int
+              var extraShift = longShift.shift - 32;
+              var needsParentheses =
+                  extraShift > 0 && outerPrecedence.ordinal() > Precedence.BITWISE_SHIFT.ordinal();
+              if (needsParentheses) {
+                writer.append('(');
+              }
               writer.appendFunction("Long_hi").append("(");
-              longShifted.acceptVisitor(this);
+              precedence = Precedence.min();
+              longShift.value.acceptVisitor(this);
               writer.append(")");
+              if (extraShift > 0) {
+                writer.ws().append(longShift.unsigned ? ">>>" : ">>").ws().append(extraShift);
+              }
+              if (needsParentheses) {
+                writer.append(')');
+              }
             } else {
               writer.appendFunction("Long_lo").append("(");
               expr.getValue().acceptVisitor(this);
@@ -996,11 +1086,10 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
             writer.append(')');
             break;
           case INT:
-            visitBinary(
-                BinaryOperation.BITWISE_OR,
-                "|",
-                () -> expr.getValue().acceptVisitor(this),
-                () -> writer.append("0"));
+            writer.appendFunction("$rt_doubleToInt").append("(");
+            precedence = Precedence.min();
+            expr.getValue().acceptVisitor(this);
+            writer.append(')');
             break;
           default:
             expr.getValue().acceptVisitor(this);
@@ -1012,7 +1101,19 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
     }
   }
 
-  private Expr extractLongRightShiftedBy32(Expr expr) {
+  private static class LongRightShift {
+    final Expr value;
+    final int shift;
+    final boolean unsigned;
+
+    LongRightShift(Expr value, int shift, boolean unsigned) {
+      this.value = value;
+      this.shift = shift;
+      this.unsigned = unsigned;
+    }
+  }
+
+  private LongRightShift extractLongRightShiftBy32OrMore(Expr expr) {
     if (!(expr instanceof BinaryExpr)) {
       return null;
     }
@@ -1030,11 +1131,17 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
     }
 
     Object rightConstant = ((ConstantExpr) binary.getSecondOperand()).getValue();
-    if (rightConstant.equals(32) || rightConstant.equals(32L)) {
-      return binary.getFirstOperand();
+    if (!(rightConstant instanceof Integer)) {
+      return null;
     }
-
-    return null;
+    var shift = (Integer) rightConstant & 63;
+    if (shift < 32) {
+      return null;
+    }
+    return new LongRightShift(
+        binary.getFirstOperand(),
+        shift,
+        binary.getOperation() == BinaryOperation.UNSIGNED_RIGHT_SHIFT);
   }
 
   @Override
@@ -1466,14 +1573,37 @@ public class StatementRenderer implements ExprVisitor, StatementVisitor {
     end = oldEnd;
   }
 
+  /*
+   * Nested try statements are written as one try whose catch tests each exception type in turn.
+   * That moves an inner handler outside the outer try, so it is only done when the inner handler
+   * cannot throw: it only assigns constants or variables, breaks or continues.
+   */
+  private static boolean cannotThrow(List<Statement> statements) {
+    for (Statement statement : statements) {
+      if (statement instanceof BreakStatement || statement instanceof ContinueStatement) {
+        continue;
+      }
+      if (statement instanceof AssignmentStatement assignment
+          && (assignment.getLeftValue() == null
+              || assignment.getLeftValue() instanceof VariableExpr)
+          && (assignment.getRightValue() instanceof ConstantExpr
+              || assignment.getRightValue() instanceof VariableExpr)) {
+        continue;
+      }
+      return false;
+    }
+    return true;
+  }
+
   @Override
   public void visit(TryCatchStatement statement) {
     writer.append("try").ws().append("{").softNewLine().indent();
     List<TryCatchStatement> sequence = new ArrayList<>();
     sequence.add(statement);
     List<Statement> protectedBody = statement.getProtectedBody();
-    while (protectedBody.size() == 1 && protectedBody.get(0) instanceof TryCatchStatement) {
-      TryCatchStatement nextStatement = (TryCatchStatement) protectedBody.get(0);
+    while (protectedBody.size() == 1
+        && protectedBody.get(0) instanceof TryCatchStatement nextStatement
+        && cannotThrow(nextStatement.getHandler())) {
       sequence.add(nextStatement);
       protectedBody = nextStatement.getProtectedBody();
     }

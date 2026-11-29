@@ -3,7 +3,8 @@
 Faults in TeaVM that this repository works around or fixes, with their state
 upstream. A draft here has a Java reproducer, where the fault lies and a proposed
 fix, ready to file at https://github.com/konsoletyper/teavm/issues. Checked
-against TeaVM master `6df39ce` (2026-11-03).
+against TeaVM 0.17.0 and master `2d924d9` (2026-11-27). TeaVM's author takes
+reports against master, not against a stable release.
 
 When an issue is filed, add its number here. When a TeaVM release includes a
 fix, move it to the last table and remove our workaround once the release is
@@ -16,6 +17,7 @@ adopted.
 | `@JSTopLevel` calls, such as `Window.setTimeout`, become calls on `null` in optimised JavaScript | `instanto-teavm-jso-patch` | Not reported | [jstoplevel-null-receiver.md](jstoplevel-null-receiver.md) |
 | Java callbacks in arrays and varargs reach JavaScript as objects, not functions, and back | `instanto-teavm-jso-patch` | Not reported; related to [#504](https://github.com/konsoletyper/teavm/issues/504) | [functor-arrays-not-converted.md](functor-arrays-not-converted.md) |
 | Virtual calls select subclass methods that do not override across package boundaries | `instanto-teavm-core-patch` | Not reported | [virtual-dispatch-across-packages.md](virtual-dispatch-across-packages.md) |
+| In optimised JavaScript, an exception thrown by a catch handler escapes the enclosing try | `instanto-teavm-core-patch` | Not reported | [nested-try-handler-escapes.md](nested-try-handler-escapes.md) |
 | `String.lines()` is missing | `instanto-teavm-classlib` | Not reported | [string-lines-missing.md](string-lines-missing.md) |
 | `codePointCount` and `offsetByCodePoints` give wrong answers for array slices and unchecked indices | `instanto-teavm-classlib` | Not reported; related to [#1327](https://github.com/konsoletyper/teavm/issues/1327) | [character-code-point-slices.md](character-code-point-slices.md) |
 | `offsetByCodePoints` mishandles an unpaired low surrogate at the lower bound | `instanto-teavm-classlib` | [#1327](https://github.com/konsoletyper/teavm/issues/1327), open | Filed |
@@ -30,16 +32,18 @@ consumers.
 
 | Fault | Upstream | Patch |
 | --- | --- | --- |
-| An optimised field read in a catch handler returns a value from the skipped try path | [#1329](https://github.com/konsoletyper/teavm/issues/1329), open | [field.patch](../upstream-fixes/patches/field.patch) |
 | The minifier lets a generated JSBody parameter name capture an identifier in the script | Not reported | [minifier.patch](../upstream-fixes/patches/minifier.patch) |
-| An invalid Wasm GC local after a promise suspends | Not reported | [wasm.patch](../upstream-fixes/patches/wasm.patch) |
 
-## Fixed upstream, awaiting a release
+## Fixed in TeaVM 0.17.0
 
-| Fault | Upstream | Our workaround, to remove on adoption |
-| --- | --- | --- |
-| Class initialisation removed from exception handlers | [PR #1289](https://github.com/konsoletyper/teavm/pull/1289), merged 2026-10-10 | `ClassInitElimination` in `instanto-teavm-core-patch` |
-| Inherited or overridden `@Before` and `@After` run more than once | [PR #1262](https://github.com/konsoletyper/teavm/pull/1262), merged by hand as [4cb1b19](https://github.com/konsoletyper/teavm/commit/4cb1b19bff29770e2df6ced960c293dc3db1a1a5) | Lifecycle backport in `instanto-teavm-extensions` |
+Our workarounds for these are removed; their tests stay as regressions.
+
+| Fault | Upstream |
+| --- | --- |
+| Class initialisation removed from exception handlers | [PR #1289](https://github.com/konsoletyper/teavm/pull/1289) |
+| Inherited or overridden `@Before` and `@After` run more than once | [PR #1262](https://github.com/konsoletyper/teavm/pull/1262), merged by hand as [4cb1b19](https://github.com/konsoletyper/teavm/commit/4cb1b19bff29770e2df6ced960c293dc3db1a1a5) |
+| An optimised field read in a catch handler returns a value from the skipped try path | [#1329](https://github.com/konsoletyper/teavm/issues/1329) |
+| An invalid Wasm GC local after a promise suspends | Fixed by the new Wasm GC code generator |
 
 ## Not TeaVM faults
 

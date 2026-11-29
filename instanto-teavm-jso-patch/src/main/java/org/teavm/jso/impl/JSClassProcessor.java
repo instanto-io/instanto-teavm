@@ -125,6 +125,7 @@ class JSClassProcessor {
   private JSImportAnnotationCache annotationCache;
   private ClassReader objectClass;
   private Predicate<String> classFilter = n -> true;
+  private boolean boxHelpers;
   private boolean wasmGC;
 
   JSClassProcessor(
@@ -320,6 +321,7 @@ class JSClassProcessor {
   }
 
   void processProgram(MethodHolder methodToProcess) {
+    boxHelpers = methodToProcess.getOwnerName().equals(JSBoxTypes.CLASS);
     setCurrentProgram(methodToProcess.getProgram());
     types =
         new JSTypeInference(
@@ -638,10 +640,10 @@ class JSClassProcessor {
         var firstOperand = instruction.getFirstOperand();
         var secondOperand = instruction.getSecondOperand();
         if (first != JSType.JS) {
-          firstOperand = convertToJs(firstOperand, instruction);
+          firstOperand = unwrapJavaToJs(instruction, firstOperand);
         }
         if (second != JSType.JS) {
-          secondOperand = convertToJs(secondOperand, instruction);
+          secondOperand = unwrapJavaToJs(instruction, secondOperand);
         }
         call.setMethod(
             new MethodReference(JS_CLASS, "sameRef", JS_OBJECT, JS_OBJECT, ValueType.BOOLEAN));
@@ -691,17 +693,6 @@ class JSClassProcessor {
     }
   }
 
-  private Variable convertToJs(Variable value, Instruction instruction) {
-    var call = new InvokeInstruction();
-    call.setType(InvocationType.SPECIAL);
-    call.setMethod(new MethodReference(JS_CLASS, "directJavaToJs", OBJECT, JS_OBJECT));
-    call.setArguments(value);
-    call.setReceiver(program.createVariable());
-    call.setLocation(instruction.getLocation());
-    instruction.insertPrevious(call);
-    return call.getReceiver();
-  }
-
   private ValueType processType(ValueType type) {
     return processType(typeHelper, type);
   }
@@ -739,7 +730,12 @@ class JSClassProcessor {
     }
 
     String targetClassName = ((ValueType.Object) cast.getTargetType()).getClassName();
+    if (JSBoxTypes.DECLARED.contains(targetClassName)) {
+      convertBox(cast, cast.getValue(), targetClassName, "castBox").ifPresent(cast::setValue);
+      return false;
+    }
     if (!typeHelper.isJavaScriptClass(targetClassName)) {
+      cast.setValue(convertJsValueToJava(cast, cast.getValue()));
       return false;
     }
 
@@ -763,6 +759,7 @@ class JSClassProcessor {
         invoke.setMethod(JSMethods.THROW_CCE_IF_FALSE);
         invoke.setArguments(instanceOfResult, cast.getValue());
         invoke.setReceiver(cast.getReceiver());
+        invoke.setLocation(cast.getLocation());
         replacement.add(invoke);
       }
       return true;
@@ -785,7 +782,13 @@ class JSClassProcessor {
     }
 
     String targetClassName = ((ValueType.Object) isInstance.getType()).getClassName();
+    if (JSBoxTypes.INSTANCE_OF.contains(targetClassName)) {
+      convertBox(isInstance, isInstance.getValue(), null, "instanceBox")
+          .ifPresent(isInstance::setValue);
+      return;
+    }
     if (!typeHelper.isJavaScriptClass(targetClassName)) {
+      isInstance.setValue(convertJsValueToJava(isInstance, isInstance.getValue()));
       return;
     }
 
@@ -925,12 +928,65 @@ class JSClassProcessor {
     }
     var wrap = new InvokeInstruction();
     wrap.setType(InvocationType.SPECIAL);
-    wrap.setMethod(varType == JSType.JS ? JSMethods.WRAP : JSMethods.MAYBE_WRAP);
+    // In JS backend JS value may be an exported Java object, which should be returned as is rather
+    // than wrapped.
+    // In Wasm GC wrapping already takes care of this
+    wrap.setMethod(varType == JSType.JS && wasmGC ? JSMethods.WRAP : JSMethods.MAYBE_WRAP);
     wrap.setArguments(var);
     wrap.setReceiver(program.createVariable());
     wrap.setLocation(instruction.getLocation());
     instruction.insertPrevious(wrap);
     return wrap.getReceiver();
+  }
+
+  /**
+   * A JavaScript number or boolean becomes a box before a cast to, or an instanceof test for, a box
+   * type, whether it is still a raw JavaScript value or already held as a Java object. The helpers
+   * themselves are left alone.
+   */
+  private java.util.Optional<Variable> convertBox(
+      Instruction instruction, Variable value, String boxClass, String helper) {
+    var valueType = types.typeOf(value);
+    if (boxHelpers || valueType == JSType.NULL) {
+      return java.util.Optional.empty();
+    }
+    var location = instruction.getLocation();
+    if (valueType == JSType.MIXED) {
+      var wrap = new InvokeInstruction();
+      wrap.setType(InvocationType.SPECIAL);
+      wrap.setMethod(JSMethods.MAYBE_WRAP);
+      wrap.setArguments(value);
+      wrap.setReceiver(program.createVariable());
+      wrap.setLocation(location);
+      instruction.insertPrevious(wrap);
+      value = wrap.getReceiver();
+    }
+    boolean raw = valueType == JSType.JS;
+    var invoke = new InvokeInstruction();
+    invoke.setType(InvocationType.SPECIAL);
+    invoke.setLocation(location);
+    invoke.setReceiver(program.createVariable());
+    var argType = raw ? JS_OBJECT : OBJECT;
+    if (boxClass != null) {
+      var cls = program.createVariable();
+      var clsInsn = new ClassConstantInstruction();
+      clsInsn.setConstant(ValueType.object(boxClass));
+      clsInsn.setLocation(location);
+      clsInsn.setReceiver(cls);
+      instruction.insertPrevious(clsInsn);
+      var classType = ValueType.parse(Class.class);
+      invoke.setMethod(
+          raw
+              ? new MethodReference(JSBoxTypes.CLASS, "jsToBox", classType, JS_OBJECT, OBJECT)
+              : new MethodReference(JSBoxTypes.CLASS, helper, OBJECT, classType, OBJECT));
+      invoke.setArguments(raw ? new Variable[] {cls, value} : new Variable[] {value, cls});
+    } else {
+      invoke.setMethod(
+          new MethodReference(JSBoxTypes.CLASS, raw ? helper + "Js" : helper, argType, OBJECT));
+      invoke.setArguments(value);
+    }
+    instruction.insertPrevious(invoke);
+    return java.util.Optional.of(invoke.getReceiver());
   }
 
   private Variable convertJavaValueToJs(Instruction instruction, Variable var) {
@@ -1597,7 +1653,7 @@ class JSClassProcessor {
         new TeaVMErrorReporter(diagnostics, new CallLocation(methodToProcess.getReference()));
     var env = new CompilerEnvirons();
     env.setRecoverFromErrors(true);
-    env.setLanguageVersion(Context.VERSION_1_8);
+    env.setLanguageVersion(Context.VERSION_ES6);
     env.setIdeMode(true);
     var parser = new JSParser(env, errorReporter);
     AstRoot rootNode;
@@ -1615,7 +1671,7 @@ class JSClassProcessor {
       var importsList = importsValue.getList();
       imports = new JsBodyImportInfo[importsList.size()];
       for (var i = 0; i < importsList.size(); ++i) {
-        var importAnnot = importsList.get(0).getAnnotation();
+        var importAnnot = importsList.get(i).getAnnotation();
         imports[i] =
             new JsBodyImportInfo(
                 importAnnot.getValue("alias").getString(),

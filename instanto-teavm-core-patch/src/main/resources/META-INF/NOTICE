@@ -1,9 +1,18 @@
 Instanto TeaVM Core Patch
 
-Contains TeaVM core 0.16.0, copyright Alexey Andreev and TeaVM contributors,
+Contains TeaVM core 0.17.0, copyright Alexey Andreev and TeaVM contributors,
 distributed under the Apache License, Version 2.0.
-Upstream: https://github.com/konsoletyper/teavm/tree/0.16.0
+Upstream: https://github.com/konsoletyper/teavm/tree/0.17.0
 
-ClassInitElimination.java is modified to use the existing split control-flow
-graph so exception paths do not inherit facts from normal block completion.
-All other upstream class files are included unchanged.
+VirtualMethodResolver.java is added, and VirtualCallConsumer.java,
+FastVirtualCallConsumer.java, Devirtualization.java, Inlining.java,
+ClassInference.java, VirtualTableBuilder.java, VirtualTableProvider.java,
+WasmGCVirtualTableBuilder.java, WasmGCVirtualTableProvider.java,
+WasmGCVirtualCallGenerator.java, WasmCodeGenerator.java, Renderer.java,
+StatementRenderer.java, DefaultAliasProvider.java, CodeGenerationVisitor.java,
+ClassGenerator.java and ClassReflectionGenerator.java are modified, so that a
+private, static or package-private method does not override a method of the
+same signature in a superclass or another package. StatementRenderer.java is
+also modified so that nested try statements are written as one only when the
+inner catch handler cannot throw. All other upstream class files are included
+unchanged.

@@ -66,6 +66,20 @@ class JSValueMarshaller {
           JS_OBJECT_TYPE,
           ValueType.parse(JSObject[].class));
 
+  private static final ValueType CLASS_TYPE = ValueType.parse(Class.class);
+  private static final MethodReference OBJECT_TO_JS =
+      new MethodReference(JSBoxTypes.CLASS, "javaToJs", OBJECT, JS_OBJECT);
+  private static final MethodReference BOX_TO_JS =
+      new MethodReference(JSBoxTypes.CLASS, "boxToJs", OBJECT, JS_OBJECT);
+  private static final MethodReference BOXES_TO_JS =
+      new MethodReference(
+          JSBoxTypes.CLASS, "boxesToJs", ValueType.parse(Object[].class), JS_OBJECT);
+  private static final MethodReference JS_TO_BOX =
+      new MethodReference(JSBoxTypes.CLASS, "jsToBox", CLASS_TYPE, JS_OBJECT, OBJECT);
+  private static final MethodReference JS_TO_BOXES =
+      new MethodReference(
+          JSBoxTypes.CLASS, "jsToBoxes", CLASS_TYPE, JS_OBJECT, ValueType.parse(Object[].class));
+
   private static final MethodReference JS_TO_JAVA =
       new MethodReference(JS_WRAPPER_CLASS, "jsToJava", JS_OBJECT, OBJECT);
   private static final MethodReference LIGHTWEIGHT_JS_TO_JAVA =
@@ -242,8 +256,8 @@ class JSValueMarshaller {
           var unwrapNative = new InvokeInstruction();
           unwrapNative.setLocation(location);
           unwrapNative.setType(InvocationType.SPECIAL);
-          unwrapNative.setMethod(
-              new MethodReference(JS_WRAPPER_CLASS, "javaToJs", OBJECT, JS_OBJECT));
+          // A Double or Boolean declared as Object reaches JavaScript as a primitive.
+          unwrapNative.setMethod(OBJECT_TO_JS);
           unwrapNative.setArguments(var);
           unwrapNative.setReceiver(program.createVariable());
           replacement.add(unwrapNative);
@@ -261,7 +275,9 @@ class JSValueMarshaller {
           unwrapNative.setLocation(location);
           unwrapNative.setType(InvocationType.SPECIAL);
           unwrapNative.setMethod(
-              new MethodReference(JS_WRAPPER_CLASS, "dependencyJavaToJs", OBJECT, JS_OBJECT));
+              JSBoxTypes.DECLARED.contains(className)
+                  ? BOX_TO_JS
+                  : new MethodReference(JS_WRAPPER_CLASS, "dependencyJavaToJs", OBJECT, JS_OBJECT));
           unwrapNative.setArguments(var);
           unwrapNative.setReceiver(program.createVariable());
           replacement.add(unwrapNative);
@@ -289,7 +305,16 @@ class JSValueMarshaller {
       ++degree;
     }
 
-    if (degree <= 1) {
+    if (degree == 1 && isDeclaredBox(itemType)) {
+      // Each element as a primitive, as a single declared box is converted.
+      InvokeInstruction insn = new InvokeInstruction();
+      insn.setMethod(BOXES_TO_JS);
+      insn.setArguments(var);
+      insn.setReceiver(result);
+      insn.setType(InvocationType.SPECIAL);
+      insn.setLocation(location);
+      replacement.add(insn);
+    } else if (degree <= 1) {
       InvokeInstruction insn = new InvokeInstruction();
       insn.setMethod(
           referenceCache.getCached(
@@ -561,6 +586,8 @@ class JSValueMarshaller {
         return unwrap(var, "unwrapString", JS_OBJECT, stringType, location.getSourceLocation());
       } else if (typeHelper.isJavaScriptClass(className)) {
         return var;
+      } else if (JSBoxTypes.DECLARED.contains(className)) {
+        return unwrapBox(location, var, type, JS_TO_BOX, type);
       } else {
         var wrapNative = new InvokeInstruction();
         wrapNative.setLocation(location.getSourceLocation());
@@ -599,6 +626,9 @@ class JSValueMarshaller {
       itemType = ((ValueType.Array) itemType).getItemType();
     }
 
+    if (degree == 1 && isDeclaredBox(itemType)) {
+      return unwrapBox(location, var, itemType, JS_TO_BOXES, type);
+    }
     var =
         degree == 1
             ? unwrapSingleDimensionArray(location, var, itemType)
@@ -784,6 +814,42 @@ class JSValueMarshaller {
     insn.setLocation(location);
     replacement.add(insn);
     return result;
+  }
+
+  private static boolean isDeclaredBox(ValueType type) {
+    return type instanceof ValueType.Object
+        && JSBoxTypes.DECLARED.contains(((ValueType.Object) type).getClassName());
+  }
+
+  /** Reads a declared box, or an array of one, with null and undefined as null. */
+  private Variable unwrapBox(
+      CallLocation location,
+      Variable var,
+      ValueType boxType,
+      MethodReference method,
+      ValueType resultType) {
+    var cls = program.createVariable();
+    var clsInsn = new ClassConstantInstruction();
+    clsInsn.setConstant(boxType);
+    clsInsn.setLocation(location.getSourceLocation());
+    clsInsn.setReceiver(cls);
+    replacement.add(clsInsn);
+
+    var invoke = new InvokeInstruction();
+    invoke.setLocation(location.getSourceLocation());
+    invoke.setType(InvocationType.SPECIAL);
+    invoke.setMethod(method);
+    invoke.setArguments(cls, var);
+    invoke.setReceiver(program.createVariable());
+    replacement.add(invoke);
+
+    var cast = new CastInstruction();
+    cast.setLocation(location.getSourceLocation());
+    cast.setValue(invoke.getReceiver());
+    cast.setTargetType(resultType);
+    cast.setReceiver(program.createVariable());
+    replacement.add(cast);
+    return cast.getReceiver();
   }
 
   Variable unwrapFunctor(CallLocation location, Variable var, ClassReader type) {

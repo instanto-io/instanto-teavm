@@ -10,7 +10,9 @@ with no reachable JUnit code gets no JUnit runtime code. The ThreadLocal check
 is **disabled by default**, and disabling it installs no
 transformer, runtime probe, or JavaScript entry wrapper.
 
-The current compatibility baseline is TeaVM **0.16.0**, tested with Java 21.
+The current compatibility baseline is TeaVM **0.17.0**, tested with Java 21. The
+artifacts take TeaVM's version number: 0.17.0-SNAPSHOT is built against TeaVM
+0.17.0.
 The check uses TeaVM runtime and compiler internals; a TeaVM upgrade needs the
 browser and consumer tests below. It is a diagnostic option, not an upstream
 behaviour change that all consumers must adopt.
@@ -32,18 +34,11 @@ Sarto-specific transformations and CDI generation stay in their Sarto modules.
 Application and hosting parents continue to own entry points, packaging and
 deployment. `sarto-async` remains an independent application library.
 
-## Class initialization compiler patch
+## How the compiler patches are applied
 
-TeaVM 0.16.0 can remove a necessary class initializer from a catch handler, or
-from code reached after the catch. An exception thrown before the first use in
-the try block then leaves static references null and computed primitive fields
-at their default values. The bug also occurs at `SIMPLE`.
-
-`instanto-teavm-core-patch` supplies a corrected
-[`ClassInitElimination`](../instanto-teavm-core-patch/src/main/java/org/teavm/model/optimization/ClassInitElimination.java).
-`instanto-teavm-pom`'s `teavm-compiler-fixes` profile applies it, together with
-the [global call patch](#global-call-patch), to every build that inherits the
-POM. A build opts out with `-Dinstanto.teavm.stockCompiler`:
+`instanto-teavm-pom`'s `teavm-compiler-fixes` profile applies
+`instanto-teavm-core-patch` and `instanto-teavm-jso-patch` to every build that
+inherits the POM. A build opts out with `-Dinstanto.teavm.stockCompiler`:
 
 ```sh
 mvn -Dspotless.skip=true clean package
@@ -53,21 +48,11 @@ mvn -Pteavm-browser-tests -Dspotless.skip=true clean test
 mvn -Dinstanto.teavm.stockCompiler -Dspotless.skip=true clean package
 ```
 
-The pass uses TeaVM's existing `buildControlFlowGraph2` helper. Each basic block
-has separate entry and normal-completion nodes; exception edges leave the entry
-node. Initialization facts learned inside a block are attached to its completion
-node. They therefore cannot incorrectly dominate a handler or a catch/normal
-flow join. This is conservative about how much of a protected block completed;
-it can retain additional checks on exception paths. Safe duplicate checks are
-still eliminated, initialization remains lazy, and the initializer still runs
-once. No new runtime instrumentation is added.
-
-This is a local compiler patch, not an upstream backport or a TeaVM plugin hook.
-TeaVM directly constructs this optimization pass. The patch artifact contains
-the original 0.16.0 core with `ClassInitElimination` and the virtual-dispatch
-classes described below recompiled, including their inner classes. Other
-upstream class files remain byte-for-byte identical. The
-upstream Maven artifact is not overwritten.
+These are local compiler patches, not TeaVM plugin hooks: TeaVM constructs the
+patched classes directly. Each patch artifact contains the complete upstream
+0.17.0 jar with the classes described below recompiled, including their inner
+classes. Other upstream class files remain byte-for-byte identical. The upstream
+Maven artifact is not overwritten.
 
 The profile adds the core patch to the standard Maven compiler plugin's
 dependencies, since the plugin runs TeaVM's core itself. TeaVM loads its JSO
@@ -80,26 +65,19 @@ reliance on project dependency order. The compiler's other
 dependencies still come from upstream TeaVM. This does not add JUnit or Sarto to
 application dependencies, change the optimization level, or enable ThreadLocal
 checks. BOM imports do not import this profile. The profile rejects a
-`teavm.version` other than 0.16.0; a build on another TeaVM version sets
+`teavm.version` other than 0.17.0; a build on another TeaVM version sets
 `-Dinstanto.teavm.stockCompiler`. After an upstream fix, build with that property,
-clean the generated output, and rerun the regressions before removing a patch
-module.
+clean the generated output, and rerun the regressions before removing a patch.
 
-Nine direct compiler tests cover catch handlers, joins, nested handlers, retry
-loops, shared handlers, and preservation of safe elimination. Nine Java browser
-tests cover object and enum values, computed primitives, boxed Boolean, helper
-inlining, nested catch/finally, and initialization timing. The standalone Maven
-consumer under `instanto-teavm-core-patch/src/it/consumer` verifies both packaged
-compiler and JUnit use. Its script checks a failing stock application, the
-patched JS application at SIMPLE/ADVANCED/FULL with minification off/on, the
-JS/Wasm GC JUnit matrix, and rejection of an incompatible version.
+### Class initialization on exception paths: fixed in 0.17.0
 
-This patch does not fix the separate JSBody minifier or optimized-Wasm
-promise defects. An additional repeated-field-read defect was isolated during
-verification: ADVANCED and FULL can reuse a value from a skipped try path in its handler,
-even when initialization is present. In the explicitly pre-initialized reproducer,
-disabling only `RepeatedFieldReadElimination` restores the correct result.
-Neither pass is disabled by this profile.
+TeaVM 0.16.0 could remove a necessary class initializer from a catch handler, or
+from code reached after the catch, so an exception thrown before the first use in
+the try block left static references null. TeaVM 0.17.0 includes the same
+correction ([konsoletyper/teavm#1289](https://github.com/konsoletyper/teavm/pull/1289)),
+so the core patch no longer replaces `ClassInitElimination`. Its nine browser
+tests, covering object and enum values, computed primitives, boxed Boolean, helper
+inlining, nested catch/finally and initialization timing, stay as regressions.
 
 ## Virtual method selection patch
 
@@ -107,7 +85,7 @@ A private subclass method cannot override an instance method in its superclass.
 Java permits a private method with the same signature as a package-private method
 in a superclass from another package. A call compiled against the superclass must
 still select the superclass method. Static methods likewise cannot be virtual
-overrides. TeaVM 0.16.0's generic implementation lookup can select either as the
+overrides. TeaVM's generic implementation lookup, in 0.16.0 and still in 0.17.0, can select either as the
 target for a virtual call. The correct base method can then be omitted from the
 output, giving a JavaScript `TypeError: ... is not a function`, or optimization can
 select the wrong implementation.
@@ -133,7 +111,10 @@ all inherited slots it implements, including a public method that overrides two
 previously independent declarations. JavaScript emission and the C/legacy-Wasm
 and WasmGC virtual-table builders and call lookup use these keys. The keys are
 internal to dispatch: Java method names, signatures, access levels and reflection
-metadata are not rewritten. The non-minified JavaScript alias provider gives the
+metadata are not rewritten. TeaVM 0.17.0's new Wasm GC code generator,
+`WasmCodeGenerator`, looks up virtual-table entries itself rather than through
+`WasmGCVirtualCallGenerator`, so it is patched to look them up by slot too;
+without that, a call through a package-private slot traps as `unreachable`. The non-minified JavaScript alias provider gives the
 reserved internal keys valid, collision-free JavaScript identifiers.
 
 This supersedes the earlier private/static-only correction, which still selected
@@ -176,7 +157,7 @@ The script runs inside each generated C test directory.
 
 ## Global call patch
 
-TeaVM 0.16.0 can compile a call to a `@JSTopLevel` function into a member call
+TeaVM 0.16.0 and 0.17.0 can compile a call to a `@JSTopLevel` function into a member call
 on `null`, so it fails at run time with
 `TypeError: Cannot read properties of null (reading 'setTimeout')`. It affects
 TeaVM's own `Window.setTimeout`, `setInterval`, `clearTimeout` and the other
@@ -217,7 +198,7 @@ folded into the assignment, but they depend on the same assumption.
 ### The correction
 
 [`instanto-teavm-jso-patch`](../instanto-teavm-jso-patch) is TeaVM's
-`teavm-jso-impl` 0.16.0 with three classes recompiled from
+`teavm-jso-impl` 0.17.0 with three classes recompiled from
 [timer.patch](../upstream-fixes/patches/timer.patch). For a global target,
 `JSClassProcessor` now passes a reference to the global function itself and
 calls `JS.invokeGlobal`, or `JS.applyGlobal` for varargs. `JSNativeInjector`
@@ -231,7 +212,7 @@ applies it with the core patch.
 
 [`TopLevelReceiverTest`](../upstream-fixes/src/test/java/example/TopLevelReceiverTest.java)
 uses each kind of `@JSTopLevel` member the same way: a callback captures a Java
-collection that is dead after the call. On stock 0.16.0 at FULL, four cases fail
+collection that is dead after the call. On stock 0.16.0 and 0.17.0 at FULL, four cases fail
 with the null receiver: `Window.setTimeout`, `Window.setInterval`, and a declared
 global function with and without a result. A varargs function and property reads
 and writes, including a property holding a callback, pass on stock and are kept
@@ -248,7 +229,7 @@ The same tests run against the packaged artifact in
 
 ## Callback array patch
 
-TeaVM 0.16.0 turns a Java lambda into a JavaScript function when it is passed
+TeaVM 0.16.0 and 0.17.0 turn a Java lambda into a JavaScript function when it is passed
 as a single `@JSFunctor` argument, and turns a returned function back into a
 callable functor. It does neither for the elements of an array or varargs
 parameter of a functor type. The code compiles without a warning; at run time
@@ -282,7 +263,7 @@ functor. Null elements stay null, and other arrays are unchanged.
 
 [`FunctorArrayTest`](../upstream-fixes/src/test/java/example/FunctorArrayTest.java)
 passes callbacks to an ordinary JavaScript object, so the global call fault does
-not interfere. On stock 0.16.0, varargs, an array argument, a `@JSBody` array
+not interfere. On stock 0.16.0 and 0.17.0, varargs, an array argument, a `@JSBody` array
 parameter and a returned array of functions fail on JavaScript and Wasm GC at
 SIMPLE and FULL; a single callback passes in both directions. With the patch
 all six pass:
@@ -292,59 +273,144 @@ python3 upstream-fixes/verify.py --teavm-source ../teavm --case functor-array --
 python3 upstream-fixes/verify.py --teavm-source ../teavm --case functor-array --level FULL
 ```
 
+## Boxed values at the JavaScript boundary
+
+Stock TeaVM passes a `Double`, `Integer`, `Boolean` or other box to
+JavaScript as the Java object itself, wherever it goes: method and constructor
+arguments, fields, `@JSBody` parameters, callback results, array elements and
+values declared `Object`. JavaScript then receives something that is not a
+number, and three.js, for example, renders nothing. In the other direction, a
+JavaScript number read through a generic type such as `JSPromise<Double>` or
+`JSArrayReader<Double>` cannot be cast to `Double`.
+
+This is TeaVM's design rather than a fault, so it is not proposed upstream.
+TeaVM's author confirms it in
+[konsoletyper/teavm#1136](https://github.com/konsoletyper/teavm/discussions/1136):
+anything other than a string or a JavaScript type crosses as a Java object, so
+that, for example, a promise can resolve with a Java value, and conversion
+happens only where the signature names the type. It is a problem for code
+written for GWT, where `Double` and `Boolean` are JavaScript numbers and
+booleans, and for JsInterop libraries that declare native members with box
+types.
+
+### What changes
+
+`instanto-teavm-jso-patch` recompiles `JSValueMarshaller` and
+`JSClassProcessor` and adds `JSBoxes`:
+
+- **A box type is declared** (`Double`, `Float`, `Integer`, `Short`, `Byte`,
+  `Number` or `Boolean`, or a one-dimensional array of one): any numeric box
+  crosses as a JavaScript number and a `Boolean` as a boolean. A result is
+  read back as the declared box, with `undefined` as `null`. A `Long` or other
+  `Number` in a `Number` slot stays a Java object, as before. This goes further
+  than GWT, which passes only `Double` and `Boolean` as primitives, so that a
+  native member declared with `Integer` or `Float` receives a number.
+- **`Object` is declared**: a `Double` or `Boolean` crosses as a primitive, as
+  in GWT. Other values are unchanged. In particular an `Integer` stays a Java
+  object, so a `JSArray<Integer>` still gives back the same `Integer`.
+- **A cast to a box type, or an `instanceof` test for `Double`, `Number` or
+  `Boolean`**: a JavaScript number or boolean, whether still a raw JavaScript
+  value or held in TeaVM's wrapper, becomes the box first. So a Java `Double`
+  that went into a `JSArray<Double>` or `JSPromise<Double>` as a number comes
+  back as a `Double`, and so does a number that JavaScript produced. A cast to
+  `Integer` and the other boxes converts a JavaScript number too.
+
+A value read through a generic type and used without a cast, for example
+passed straight to `Object.equals`, is still TeaVM's wrapper around the
+JavaScript number. Casting it, or assigning it to a box type, converts it. A
+`Double` or `Boolean` that goes through JavaScript comes back equal to the
+original but not the same object, so only a comparison with `==` notices.
+`JSNumber`, `JSBoolean` and other JavaScript types read and cast exactly as
+before.
+
+Build with `-Dinstanto.teavm.stockCompiler` to keep TeaVM's own behaviour.
+
+### Tests
+
+[`BoxedValuesTest`](../instanto-teavm-jso-patch/src/test/java/io/instanto/teavm/jso/BoxedValuesTest.java)
+covers constructor and method arguments, fields, `Object` values, arrays and
+varargs, results, round trips through `JSArray`, JavaScript values read
+through generic types, callbacks and `@JSBody` parameters, on JavaScript and
+Wasm GC. It also checks that `JSNumber` reads, `Long` values and `Integer`
+values declared `Object` are unchanged.
+
+## Nested try statements in JavaScript
+
+TeaVM 0.17.0's optimised JavaScript can lose an exception thrown by a catch
+handler. When a try statement directly contains another, TeaVM writes both as one
+`try` whose `catch` tests each exception type in turn. That puts the inner handler
+outside the outer try, so if the inner handler throws, the outer handler never
+sees it:
+
+```java
+try {
+  try {
+    operation();
+    return 200;
+  } catch (NumberFormatException inner) {
+    operation();      // throws again
+    return 400;
+  }
+} catch (Exception outer) {
+  return 500;         // expected; 0.17.0 lets the exception escape instead
+}
+```
+
+The program TeaVM optimises is correct: the inner handler's block keeps its own
+handler. The fault is in how the JavaScript is written, so Wasm GC is not affected.
+TeaVM 0.16.0 fails other shapes of the same code, depending on what is inlined,
+and the current upstream main branch fails the same cases as 0.17.0.
+
+`instanto-teavm-core-patch`'s `StatementRenderer` still writes nested try
+statements as one when the inner handler cannot throw, that is when it only
+assigns constants or variables, breaks or continues. Otherwise the inner try stays
+nested inside the outer one. [`NestedTryTeaVmTest`](../instanto-teavm-core-patch/src/test/java/io/instanto/teavm/NestedTryTeaVmTest.java)
+covers a handler that returns after throwing, one that carries on after throwing,
+and one that only assigns, on JavaScript and Wasm GC.
+
+The Wasm GC fault where a method that suspends held a value known never to be
+null (`uninitialized non-defaultable local`) is fixed in TeaVM 0.17.0 by its new
+Wasm GC code generator, so no patch is carried for it;
+`SuspendingMethodLocalsTeaVmTest` stays as a regression.
+
 ## Compiler fix proposals for review
 
-The five independent compiler defects now have draft source patches against
-TeaVM 0.16.0. The class-initialization and global call patches are packaged and
-applied by the profile above. The other three proposals are isolated under
-`upstream-fixes`;
-they do not change normal builds, published artifacts or the local upstream
-checkout. These are tested candidates, not upstream-approved changes.
+The `upstream-fixes` directory holds the reproducers and draft source patches
+written against TeaVM 0.16.0. Their state on 0.17.0:
 
-| Defect | Proposed correction | Patch |
+| Defect | State in TeaVM 0.17.0 | Here |
 | --- | --- | --- |
-| Class initialization on exception paths | Propagate completed initialization through normal exits, separately from exception entries. | [class-init.patch](../upstream-fixes/patches/class-init.patch) |
-| Cached field reads in catch handlers | Invalidate the read cache at handler entry, retaining existing join invalidation and normal-path elimination. | [field.patch](../upstream-fixes/patches/field.patch) |
-| Global timer calls become null member calls | Lower JS global calls explicitly to function calls before optimization, with distinct fixed-arity and varargs operations. Preserve strict `this` semantics; leave module, instance and Wasm lowering on their existing paths. | [timer.patch](../upstream-fixes/patches/timer.patch) |
-| JSBody parameter name capture | When a generated parameter name collides with a script identifier, copy it into a fresh alias chosen against all script identifiers and generated parameter names. This adds a local assignment, not a wrapper call. | [minifier.patch](../upstream-fixes/patches/minifier.patch) |
-| Invalid Wasm local after promise suspension | Make the temporary used by the non-native cast check nullable in suspendable methods, matching coroutine restoration requirements. | [wasm.patch](../upstream-fixes/patches/wasm.patch) |
-| Callbacks in arrays and varargs are not converted | Convert each element of an array of a functor type as a single functor is converted, in both directions, before the varargs by-reference shortcut. Packaged in `instanto-teavm-jso-patch`. | [functor-array.patch](../upstream-fixes/patches/functor-array.patch) |
+| Class initialization on exception paths | Fixed upstream ([#1289](https://github.com/konsoletyper/teavm/pull/1289)). | Patch removed; tests kept. |
+| Cached field reads in catch handlers | Fixed upstream. | Not carried. |
+| Global timer calls become null member calls | Still fails. | `instanto-teavm-jso-patch`. [timer.patch](../upstream-fixes/patches/timer.patch) |
+| JSBody parameter name capture | Still fails. | Not carried; [minifier.patch](../upstream-fixes/patches/minifier.patch). |
+| Invalid Wasm local after promise suspension | Fixed by the new Wasm GC code generator. | Not carried. |
+| Callbacks in arrays and varargs are not converted | Still fails. | `instanto-teavm-jso-patch`. [functor-array.patch](../upstream-fixes/patches/functor-array.patch) |
+| Private, static or package-private methods taken as overrides | Still fails. | `instanto-teavm-core-patch`. |
+| A throwing catch handler escapes its enclosing try in JavaScript | New in this form; also fails on upstream main. | `instanto-teavm-core-patch`. |
 
-The combined fixture passes **32 JUnit tests at each of SIMPLE, ADVANCED and
-FULL**. Browser cases run on JS with minification off/on and Wasm GC where
-applicable. The count includes TeaVM's ten existing field-read optimizer tests,
-a new handler-entry IR regression, nested JS scopes, strict global `this`,
-varargs, instance receivers, null promises, repeated suspension and invalid casts.
-A fresh stock FULL run reproduces all five failures; its global-call compatibility
-controls and ten existing optimizer tests pass.
-Upstream `:core:checkstyleMain` and `:jso:impl:checkstyleMain` pass in a separate
-source tree containing the proposals; their Java compilation also succeeds.
-
-The merged [PR #1246](https://github.com/konsoletyper/teavm/pull/1246) corrects a
-similar temporary in reflection generation. Applying that change alone to
-0.16.0 still reproduces our promise validation failure. Our proposal changes
-cast generation, which remains unchanged in the current upstream source checked
-during this investigation. This is not a claim that the entire current upstream
-compiler has been built or tested.
-
-Run the review fixture with Java 21, Maven and Chrome:
+TeaVM's author takes reports against the current main branch, not stable releases.
+The review fixture still reads tag 0.16.0:
 
 ```sh
 python3 upstream-fixes/verify.py --teavm-source ../teavm --level FULL
-python3 upstream-fixes/verify.py --teavm-source ../teavm --level ADVANCED
-python3 upstream-fixes/verify.py --teavm-source ../teavm --level SIMPLE
 # Expected failures on the stock compiler:
 python3 upstream-fixes/verify.py --teavm-source ../teavm --stock --level FULL
 ```
 
 Use `--case class-init`, `field`, `timer`, `minifier` or `wasm` to apply and test
-one proposal independently. The script reads tag 0.16.0 from the supplied Git
-checkout, applies patches in a temporary directory, adapts source imports to
-Maven's relocated libraries, and places replacement classes on the test
-compiler's classpath. It prints the retained fixture and log paths. The runner
-configuration selects the requested optimization level; it disables no compiler
-pass. Consumer packaging and a complete upstream suite run remain separate
-follow-up work before adopting the three remaining proposals in normal builds.
+one proposal independently. The script applies patches in a temporary directory,
+adapts source imports to Maven's relocated libraries, and places replacement
+classes on the test compiler's classpath.
+
+## Async support in TeaVM 0.17
+
+TeaVM 0.17.0 compiles without coroutines unless asked, so `Thread.sleep`,
+`Object.wait`, `JSPromise.await` and other `@Async` methods are a compile error
+by default. Sarto's application and service POMs turn async on, because Sarto
+services wait for calls by suspending. A TeaVM test that suspends needs
+`@org.teavm.junit.AsyncEnabled` on its class or method; the annotation is
+inherited, so a shared test base class can carry it.
 
 ## Opt in to ThreadLocal checks
 
@@ -463,13 +529,11 @@ It includes inherited rules, ordering and reflection metadata. Tests without
 rules retain their normal lifecycle. This does not add `@ClassRule` support or
 apply rules in TeaVMTestRunner's JVM execution path. See [JUnit support](junit-support.md).
 
-The artifact also backports upstream's fix for repeated inherited/overridden
-`@Before` and `@After` execution, on the JVM and in compiled tests. TeaVM 0.16.0
-needs this backport. When upgrading to a release with upstream commit
-`4cb1b19bff29770e2df6ced960c293dc3db1a1a5`, remove our copied
-`TeaVMTestRunner.java`; retain the deduplication in our rule-aware entry-point
-transformer while we still shadow it. Run the inherited/overridden setup tests
-on all targets before removing the backport.
+TeaVM 0.17.0 runs an inherited or overridden `@Before` or `@After` method once
+per test (upstream commit `4cb1b19`), so the copied `TeaVMTestRunner` is removed.
+The rule-aware `TestEntryPoint` and its transformer are carried forward onto
+0.17.0's runner, which also runs JUnit 5 tests: each test invocation, including
+repeated and parameterised ones, runs inside the test case's rules.
 
 The tests cover:
 
@@ -509,7 +573,7 @@ It replaces no TeaVM class. It adds the missing methods to TeaVM's own
 `String` and `Character` during compilation and delegates them to plain Java
 helpers, and each addition steps aside when TeaVM already has the method.
 
-It also corrects three `Character` methods TeaVM 0.16 gets wrong, by replacing
+It also corrects three `Character` methods TeaVM 0.16 and 0.17 get wrong, by replacing
 their bodies with JDK-equivalent ones: `codePointCount(char[], int, int)` checks
 only the slice's first character for surrogate pairs, the array form of
 `offsetByCodePoints` ignores the slice's start, and the `CharSequence` form

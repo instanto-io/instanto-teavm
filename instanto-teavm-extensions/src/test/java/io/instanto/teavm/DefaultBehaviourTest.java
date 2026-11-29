@@ -16,11 +16,13 @@ import org.teavm.junit.OnlyPlatform;
 import org.teavm.junit.SkipJVM;
 import org.teavm.junit.TeaVMProperties;
 import org.teavm.junit.TeaVMProperty;
+import org.teavm.junit.AsyncEnabled;
 import org.teavm.junit.TeaVMTestRunner;
 import org.teavm.junit.TestPlatform;
 
 /** Presence of the extension must not start rejecting existing callback code. */
 @RunWith(TeaVMTestRunner.class)
+@AsyncEnabled
 @SkipJVM
 @OnlyPlatform({TestPlatform.JAVASCRIPT, TestPlatform.WEBASSEMBLY_GC})
 @TeaVMProperties(@TeaVMProperty(key = ThreadLocalChecksPlugin.PROPERTY, value = "false"))

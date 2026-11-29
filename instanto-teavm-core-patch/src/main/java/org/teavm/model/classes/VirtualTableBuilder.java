@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -319,8 +320,10 @@ public class VirtualTableBuilder {
   }
 
   private static void addOwnMethodEntries(
-      Map<MethodDescriptor, List<String>> groups, String className,
-      TableBuilder table, TableBuilder parentTable) {
+      Map<MethodDescriptor, List<String>> groups,
+      String className,
+      TableBuilder table,
+      TableBuilder parentTable) {
     for (MethodDescriptor method : table.entries.keySet()) {
       EntryBuilder entry = table.entries.get(method);
       if (entry.implementor == null) {
@@ -511,7 +514,8 @@ public class VirtualTableBuilder {
     }
   }
 
-  private void propagateDirectInterfaceIndexes(ClassReader cls, MethodDescriptor method, int index) {
+  private void propagateDirectInterfaceIndexes(
+      ClassReader cls, MethodDescriptor method, int index) {
     for (String itf : cls.getInterfaces()) {
       TableBuilder table = tables.get(itf);
       if (table == null) continue;
@@ -591,7 +595,7 @@ public class VirtualTableBuilder {
 
   public static Set<MethodReference> getMethodsUsedOnCallSites(
       ListableClassHolderSource classes, boolean withCloneArray) {
-    var virtualMethods = new HashSet<MethodReference>();
+    var virtualMethods = new LinkedHashSet<MethodReference>();
 
     for (var className : classes.getClassNames()) {
       var cls = classes.get(className);

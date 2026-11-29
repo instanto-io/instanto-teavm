@@ -13,13 +13,13 @@
     <relativePath/>
   </parent>
   <artifactId>instanto-teavm-core-patch</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.17.0-SNAPSHOT</version>
   <name>Instanto TeaVM Core Patch</name>
   <description>TeaVM 0.16.0 core with exception-safe class initialization elimination and virtual method selection fixes.</description>
   <properties>
     <instanto.repository>instanto-teavm</instanto.repository>
     <!-- This is an exact upstream binary baseline, not a consumer override. -->
-    <patched.teavm.version>0.16.0</patched.teavm.version>
+    <patched.teavm.version>0.17.0</patched.teavm.version>
   </properties>
   <dependencies>
     <dependency>
@@ -61,7 +61,7 @@
                   <groupId>org.teavm</groupId><artifactId>teavm-core</artifactId>
                   <version>${patched.teavm.version}</version>
                   <outputDirectory>${project.build.outputDirectory}</outputDirectory>
-                  <excludes>org/teavm/model/optimization/ClassInitElimination*.class,org/teavm/dependency/VirtualCallConsumer*.class,org/teavm/dependency/FastVirtualCallConsumer*.class,org/teavm/model/optimization/Devirtualization*.class,org/teavm/model/optimization/Inlining.class,org/teavm/model/optimization/Inlining$*.class,org/teavm/model/analysis/ClassInference*.class,org/teavm/backend/javascript/rendering/Renderer.class,org/teavm/backend/javascript/rendering/Renderer$*.class,org/teavm/backend/javascript/rendering/StatementRenderer.class,org/teavm/backend/javascript/rendering/StatementRenderer$*.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider$*.class,org/teavm/model/classes/VirtualTableBuilder.class,org/teavm/model/classes/VirtualTableBuilder$*.class,org/teavm/model/classes/VirtualTableProvider.class,org/teavm/model/classes/VirtualTableProvider$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider$*.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator$*.class,org/teavm/backend/c/generate/CodeGenerationVisitor.class,org/teavm/backend/c/generate/CodeGenerationVisitor$*.class,org/teavm/backend/c/generate/ClassGenerator.class,org/teavm/backend/c/generate/ClassGenerator$*.class,org/teavm/backend/c/generate/ClassReflectionGenerator.class,org/teavm/backend/c/generate/ClassReflectionGenerator$*.class</excludes>
+                  <excludes>org/teavm/dependency/VirtualCallConsumer*.class,org/teavm/dependency/FastVirtualCallConsumer*.class,org/teavm/model/optimization/Devirtualization*.class,org/teavm/model/optimization/Inlining.class,org/teavm/model/optimization/Inlining$*.class,org/teavm/model/analysis/ClassInference*.class,org/teavm/backend/javascript/rendering/Renderer.class,org/teavm/backend/javascript/rendering/Renderer$*.class,org/teavm/backend/javascript/rendering/StatementRenderer.class,org/teavm/backend/javascript/rendering/StatementRenderer$*.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider.class,org/teavm/backend/javascript/codegen/DefaultAliasProvider$*.class,org/teavm/model/classes/VirtualTableBuilder.class,org/teavm/model/classes/VirtualTableBuilder$*.class,org/teavm/model/classes/VirtualTableProvider.class,org/teavm/model/classes/VirtualTableProvider$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableBuilder$*.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider.class,org/teavm/backend/wasm/vtable/WasmGCVirtualTableProvider$*.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator.class,org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.class,org/teavm/backend/wasm/generate/methods/WasmCodeGenerator$*.class,org/teavm/backend/wasm/generate/methods/WasmGCVirtualCallGenerator$*.class,org/teavm/backend/c/generate/CodeGenerationVisitor.class,org/teavm/backend/c/generate/CodeGenerationVisitor$*.class,org/teavm/backend/c/generate/ClassGenerator.class,org/teavm/backend/c/generate/ClassGenerator$*.class,org/teavm/backend/c/generate/ClassReflectionGenerator.class,org/teavm/backend/c/generate/ClassReflectionGenerator$*.class</excludes>
                 </artifactItem>
               </artifactItems>
             </configuration>

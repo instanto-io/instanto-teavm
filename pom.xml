@@ -10,13 +10,17 @@
     <relativePath/>
   </parent>
   <artifactId>instanto-teavm-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.17.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>Instanto TeaVM</name>
   <description>TeaVM class-library additions, compiler extensions and the patched core, built on instanto-teavm-pom.</description>
 
   <properties>
     <instanto.repository>instanto-teavm</instanto.repository>
+    <!-- The TeaVM release the patches are built against and tested with. -->
+    <teavm.version>0.17.0</teavm.version>
+    <!-- Tests here use the patches this build produces, not published ones. -->
+    <instanto-teavm.version>${project.version}</instanto-teavm.version>
   </properties>
   <scm>
     <url>https://github.com/instanto-io/instanto-teavm</url>
@@ -32,6 +36,18 @@
   </modules>
   <build>
     <plugins>
+      <!-- The parent requires the TeaVM release its published patches were built for.
+           This repository builds the patches for the release it pins above instead. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>teavm-compiler-fixes-version</id>
+            <configuration><skip>true</skip></configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs-maven-plugin</artifactId>

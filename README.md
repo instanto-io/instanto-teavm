@@ -10,11 +10,12 @@ It provides four things:
 | Module | What it does | When to use it |
 | --- | --- | --- |
 | `instanto-teavm-classlib` | Supplies missing Java methods and corrects some handling of Unicode characters and of `ConcurrentHashMap`. | Code compiled by TeaVM needs `String.lines()`, `Character.getDirectionality()`, the code-point corrections, or `ConcurrentHashMap.computeIfAbsent`/`computeIfPresent` leaving a key unmapped when the function returns `null`. |
-| `instanto-teavm-extensions` | Makes ordinary JUnit rules work in compiled tests, fixes repeated setup/cleanup, and can detect unsafe ThreadLocal access from browser callbacks. | TeaVM tests use JUnit rules or need the lifecycle fix. Enable callback diagnostics separately when wanted. |
-| `instanto-teavm-core-patch` | Corrects compiler faults in class initialization after exceptions and virtual dispatch across Java access levels and package boundaries. | Applied by `instanto-teavm-pom` to every build; opt out with `-Dinstanto.teavm.stockCompiler`. |
-| `instanto-teavm-jso-patch` | Corrects two TeaVM faults in calls to JavaScript: calls to `@JSTopLevel` functions, such as `Window.setTimeout`, made on `null` in optimised JavaScript, and Java callbacks in arrays or varargs reaching JavaScript as objects rather than functions. | Applied with the core patch. |
+| `instanto-teavm-extensions` | Makes ordinary JUnit rules work in compiled tests, and can detect unsafe ThreadLocal access from browser callbacks. | TeaVM tests use JUnit rules. Enable callback diagnostics separately when wanted. |
+| `instanto-teavm-core-patch` | Corrects compiler faults in virtual dispatch across Java access levels and package boundaries, and in optimised JavaScript where a catch handler that throws escapes its enclosing try. | Applied by `instanto-teavm-pom` to every build; opt out with `-Dinstanto.teavm.stockCompiler`. |
+| `instanto-teavm-jso-patch` | Corrects two TeaVM faults in calls to JavaScript: calls to `@JSTopLevel` functions, such as `Window.setTimeout`, made on `null` in optimised JavaScript, and Java callbacks in arrays or varargs reaching JavaScript as objects rather than functions. It also passes boxed numbers and booleans to JavaScript as plain numbers and booleans, as GWT does, instead of as Java objects. | Applied with the core patch. |
 
-The supported baseline is **TeaVM 0.16.0 with Java 21**. Applications keep
+The supported baseline is **TeaVM 0.17.0 with Java 21**. Versions follow
+TeaVM's: 0.17.0-SNAPSHOT is built against TeaVM 0.17.0. Applications keep
 using TeaVM's standard Maven plugin. These artifacts have no Sarto runtime
 dependency.
 
@@ -43,7 +44,7 @@ The existing-method code-point corrections always apply and need revalidation
 on a compiler upgrade. Directionality is an approximation, not a complete
 Unicode bidi implementation.
 
-For JUnit rules and the lifecycle fix, declare the extensions **before
+For JUnit rules, declare the extensions **before
 `org.teavm:teavm-junit`**, including before a dependency that brings it in
 transitively:
 
@@ -62,11 +63,13 @@ enabling them in an application or test suite.
 
 ## What is packaged and what is still a proposal
 
-The classlib and extensions modules are normal artifacts. The class-initialisation,
-virtual-dispatch and global call patches replace TeaVM compiler classes, and every build that
-inherits `instanto-teavm-pom` uses them unless it opts out.
-Three additional compiler fixes are retained under `upstream-fixes` as review
-proposals. Normal builds do not apply them. Their reproducers and patches are
+The classlib and extensions modules are normal artifacts. The virtual-dispatch,
+nested-try, global call, callback array and boxed-value patches replace TeaVM
+compiler classes, and every build that inherits `instanto-teavm-pom` uses them
+unless it opts out.
+The JSBody name-capture fix is retained under `upstream-fixes` as a review
+proposal; normal builds do not apply it. The other drafts there are fixed in
+TeaVM 0.17.0. Their reproducers and patches are
 centralised here so they can be reviewed and submitted upstream independently.
 [`teavm-issues`](teavm-issues/README.md) lists every TeaVM fault this repository
 fixes or works around, its state upstream, and drafts of the reports still to file.
@@ -75,7 +78,7 @@ GWT, Elemental and JSInterop adaptation remains in
 [teavm-compat](https://github.com/instanto-io/teavm-compat). Sarto-specific code
 generation and application runtime libraries remain with Sarto.
 The old TeaVM 0.15 suppressed-exception workaround is
-[retired reference source](legacy/README.md); TeaVM 0.16 already fixes it.
+[retired reference source](legacy/README.md); TeaVM 0.16 and later fix it.
 
 ## Build and adopt
 
