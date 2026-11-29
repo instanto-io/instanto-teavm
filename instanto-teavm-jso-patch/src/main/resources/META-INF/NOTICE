@@ -12,5 +12,7 @@ are modified so each element of an array of a @JSFunctor type is converted to
 and from a JavaScript function, as a single functor is. JSClassProcessor.java
 and JSValueMarshaller.java are also modified, and JSBoxes.java and
 JSBoxTypes.java added, so boxed numbers and booleans cross to and from
-JavaScript as primitives. All other
+JavaScript as primitives. JSFunctors.java is added, and JS.java and JSValueMarshaller.java use it, so a
+functor that went to JavaScript and came back can be passed where a functor is
+declared. All other
 upstream class files are included unchanged.

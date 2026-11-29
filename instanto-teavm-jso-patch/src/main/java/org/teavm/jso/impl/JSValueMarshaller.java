@@ -67,6 +67,20 @@ class JSValueMarshaller {
           ValueType.parse(JSObject[].class));
 
   private static final ValueType CLASS_TYPE = ValueType.parse(Class.class);
+  private static final MethodReference FUNCTOR_OBJECT =
+      new MethodReference(
+          JSFunctors.class.getName(),
+          "object",
+          ValueType.object(JSObject.class.getName()),
+          ValueType.object(JSObject.class.getName()),
+          ValueType.object(JSObject.class.getName()));
+  private static final MethodReference FUNCTOR =
+      new MethodReference(
+          JSFunctors.class.getName(),
+          "function",
+          ValueType.object(JSObject.class.getName()),
+          ValueType.object(JSObject.class.getName()),
+          ValueType.object(JSObject.class.getName()));
   private static final MethodReference OBJECT_TO_JS =
       new MethodReference(JSBoxTypes.CLASS, "javaToJs", OBJECT, JS_OBJECT);
   private static final MethodReference BOX_TO_JS =
@@ -220,7 +234,7 @@ class JSValueMarshaller {
         addStringWrap(addString(name, location.getSourceLocation()), location.getSourceLocation());
     InvokeInstruction insn = new InvokeInstruction();
     insn.setType(InvocationType.SPECIAL);
-    insn.setMethod(JSMethods.FUNCTION);
+    insn.setMethod(FUNCTOR);
     insn.setReceiver(functor);
     insn.setArguments(var, nameVar);
     insn.setLocation(location.getSourceLocation());
@@ -868,7 +882,7 @@ class JSValueMarshaller {
         addStringWrap(addString(name, location.getSourceLocation()), location.getSourceLocation());
     InvokeInstruction insn = new InvokeInstruction();
     insn.setType(InvocationType.SPECIAL);
-    insn.setMethod(JSMethods.FUNCTION_AS_OBJECT);
+    insn.setMethod(FUNCTOR_OBJECT);
     insn.setReceiver(functor);
     insn.setArguments(var, nameVar);
     insn.setLocation(location.getSourceLocation());

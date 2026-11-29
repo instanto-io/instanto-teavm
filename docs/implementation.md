@@ -273,6 +273,25 @@ python3 upstream-fixes/verify.py --teavm-source ../teavm --case functor-array --
 python3 upstream-fixes/verify.py --teavm-source ../teavm --case functor-array --level FULL
 ```
 
+## Functors that come back from JavaScript
+
+A Java object implementing a `@JSFunctor` interface, handed to JavaScript as a
+plain `JSObject` and given back, cannot then be passed where the functor is
+declared. JavaScript holds TeaVM's wrapper around the Java object. When the value
+is cast back to the functor type, TeaVM converts it as if it were a JavaScript
+function, producing an object whose method calls something that is not callable;
+under Wasm GC, passing that on fails with `Cannot read properties of undefined
+(reading 'call')`. teavm-compat's Elemental2 bindings remember each callback this
+way, so `JsArray.find` with a Java lambda failed on TeaVM 0.17.0.
+
+`instanto-teavm-jso-patch` adds `JSFunctors`. Converting a value to a functor
+object converts only a JavaScript function and passes anything else on unchanged;
+converting a functor to a function passes a JavaScript function on unchanged and
+gives TeaVM's conversion the wrapper it expects for a Java object.
+[`FunctorRoundTripTest`](../instanto-teavm-jso-patch/src/test/java/io/instanto/teavm/jso/FunctorRoundTripTest.java)
+covers a single functor and an array of them, on JavaScript and Wasm GC; stock
+0.16.0 and 0.17.0 fail it on Wasm GC.
+
 ## Boxed values at the JavaScript boundary
 
 Stock TeaVM passes a `Double`, `Integer`, `Boolean` or other box to
@@ -387,6 +406,7 @@ written against TeaVM 0.16.0. Their state on 0.17.0:
 | Invalid Wasm local after promise suspension | Fixed by the new Wasm GC code generator. | Not carried. |
 | Callbacks in arrays and varargs are not converted | Still fails. | `instanto-teavm-jso-patch`. [functor-array.patch](../upstream-fixes/patches/functor-array.patch) |
 | Private, static or package-private methods taken as overrides | Still fails. | `instanto-teavm-core-patch`. |
+| A functor that came back from JavaScript cannot be passed as a functor | Fails in 0.16.0 and 0.17.0 under Wasm GC. | `instanto-teavm-jso-patch`. |
 | A throwing catch handler escapes its enclosing try in JavaScript | New in this form; also fails on upstream main. | `instanto-teavm-core-patch`. |
 
 TeaVM's author takes reports against the current main branch, not stable releases.

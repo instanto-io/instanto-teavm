@@ -510,7 +510,7 @@ public final class JS {
     var result = new JSArray<JSObject>(array.length);
     for (int i = 0; i < array.length; ++i) {
       var item = array[i];
-      result.set(i, item != null ? function(JSWrapper.unwrap(item), method) : null);
+      result.set(i, item != null ? JSFunctors.function(JSWrapper.unwrap(item), method) : null);
     }
     return result;
   }
@@ -529,7 +529,7 @@ public final class JS {
     T[] result = (T[]) Array.newInstance(type, functions.getLength());
     for (int i = 0; i < result.length; ++i) {
       var item = functions.get(i);
-      result[i] = item != null ? (T) functionAsObject(item, method) : null;
+      result[i] = item != null ? (T) JSFunctors.object(item, method) : null;
     }
     return result;
   }
