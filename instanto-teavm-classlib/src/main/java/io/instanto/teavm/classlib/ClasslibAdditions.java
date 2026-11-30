@@ -29,6 +29,7 @@ final class ClasslibAdditions implements ClassHolderTransformer {
   private static final ValueType CONCURRENT_HASH_MAP =
       ValueType.object("java.util.concurrent.ConcurrentHashMap");
   private static final ValueType FUNCTION = ValueType.object("java.util.function.Function");
+  private static final ValueType UUID = ValueType.object("java.util.UUID");
   private static final ValueType BI_FUNCTION = ValueType.object("java.util.function.BiFunction");
 
   @Override
@@ -42,6 +43,7 @@ final class ClasslibAdditions implements ClassHolderTransformer {
         delegate(cls, context, "offsetByCodePoints", "offset", CHAR_SEQUENCE, INT, INT, INT);
         delegate(cls, context, "offsetByCodePoints", "offset", CHARS, INT, INT, INT, INT, INT);
       }
+      case "java.util.UUID" -> delegateRandomUuid(cls, context);
       case "java.util.concurrent.ConcurrentHashMap" -> {
         delegateInstance(cls, context, "computeIfAbsent", OBJECT, FUNCTION, OBJECT);
         delegateInstance(cls, context, "computeIfPresent", OBJECT, BI_FUNCTION, OBJECT);
@@ -69,6 +71,14 @@ final class ClasslibAdditions implements ClassHolderTransformer {
       arguments[index + 1] = emit.var(index + 1, signature[index]);
     }
     emit.invoke(ConcurrentMaps.class.getName(), name, result, arguments).returnValue();
+  }
+
+  /** Replaces the body of {@code static UUID randomUUID()} with {@code RandomUuids.random()}. */
+  private static void delegateRandomUuid(ClassHolder cls, ClassHolderTransformerContext context) {
+    MethodHolder method = cls.getMethod(new MethodDescriptor("randomUUID", UUID));
+    if (method == null || !method.hasModifier(ElementModifier.STATIC)) return;
+    ProgramEmitter emit = ProgramEmitter.create(method, context.getHierarchy());
+    emit.invoke(RandomUuids.class.getName(), "random", UUID).returnValue();
   }
 
   /** {@code public Stream<String> lines()}, calling {@code StringAdditions.lines(this)}. */

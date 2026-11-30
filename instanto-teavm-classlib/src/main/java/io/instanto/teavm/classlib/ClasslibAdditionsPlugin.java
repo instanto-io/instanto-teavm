@@ -17,7 +17,9 @@ import org.teavm.vm.spi.TeaVMPlugin;
  *   <li>{@code Character.getDirectionality(char)} and {@code (int)}, as {@link Directionality};
  *   <li>{@code Character.codePointCount(char[], int, int)} and both {@code offsetByCodePoints}
  *       methods, whose TeaVM bodies give wrong answers for slices and lone surrogates, as {@link
- *       CodePoints}.
+ *       CodePoints};
+ *   <li>{@code UUID.randomUUID()}, which TeaVM breaks on pages that are not secure contexts, as
+ *       {@link RandomUuids}.
  * </ul>
  *
  * <p>Each addition steps aside when TeaVM already provides the method, so an upgrade that adds it
