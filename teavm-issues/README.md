@@ -18,6 +18,7 @@ adopted.
 | Java callbacks in arrays and varargs reach JavaScript as objects, not functions, and back | `instanto-teavm-jso-patch` | Not reported; related to [#504](https://github.com/konsoletyper/teavm/issues/504) | [functor-arrays-not-converted.md](functor-arrays-not-converted.md) |
 | Virtual calls select subclass methods that do not override across package boundaries | `instanto-teavm-core-patch` | Not reported | [virtual-dispatch-across-packages.md](virtual-dispatch-across-packages.md) |
 | In optimised JavaScript, an exception thrown by a catch handler escapes the enclosing try | `instanto-teavm-core-patch` | Not reported | [nested-try-handler-escapes.md](nested-try-handler-escapes.md) |
+| The inliner's devirtualization calls the wrong method for a value that a method both null-checks and returns, when it can be an array (Wasm GC: compile failure or `illegal cast`) | `instanto-teavm-core-patch` | Not reported | [inliner-devirtualizes-to-wrong-method.md](inliner-devirtualizes-to-wrong-method.md) |
 | Under Wasm GC, a functor that went to JavaScript and came back cannot be passed as a functor | `instanto-teavm-jso-patch` | Not reported; not yet checked on master | [functor-round-trip.md](functor-round-trip.md) |
 | `UUID.randomUUID()` throws on pages that are not secure contexts, instead of using its fallback | `instanto-teavm-classlib` | Not reported | [random-uuid-insecure-context.md](random-uuid-insecure-context.md) |
 | `String.lines()` is missing | `instanto-teavm-classlib` | Not reported | [string-lines-missing.md](string-lines-missing.md) |

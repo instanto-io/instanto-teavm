@@ -392,6 +392,31 @@ null (`uninitialized non-defaultable local`) is fixed in TeaVM 0.17.0 by its new
 Wasm GC code generator, so no patch is carried for it;
 `SuspendingMethodLocalsTeaVmTest` stays as a regression.
 
+## Devirtualization during inlining
+
+At full optimisation TeaVM's inliner turns a virtual call into a direct one when
+its own class inference finds one implementation. In 0.17.0 and on main that
+inference can name the wrong method. sarto-config's `ConfigValues.convertNumber`
+calls `value.toString()` and, in one branch, returns `value` unchanged. Some
+callers pass arrays, so the call became a direct call to `Enum.toString()`, and
+Wasm GC trapped with `illegal cast` when `value` was a string.
+
+Three faults combine; `instanto-teavm-core-patch` fixes each:
+
+- `ClassInference` gave a returned variable the types of the result's array
+  items, rather than giving those types to its items. It now handles a return as
+  `writeValue` handles an argument.
+- `ClassInference` ignored `nullCheck`, so a checked variable had none of its
+  source's types. It now links the two, as it does for an assignment.
+- `Inlining` ignored array types when collecting implementations, so the other
+  types looked like the only ones. It now resolves an array's methods on
+  `java.lang.Object`, as `Devirtualization` does.
+
+[`ReturnedArrayDevirtualizationTeaVmTest`](../instanto-teavm-core-patch/src/test/java/io/instanto/teavm/ReturnedArrayDevirtualizationTeaVmTest.java)
+reproduces it. Under Wasm GC the stock compiler fails to compile the test class;
+with only the first two fixes, the array test traps. The draft report is
+[inliner-devirtualizes-to-wrong-method.md](../teavm-issues/inliner-devirtualizes-to-wrong-method.md).
+
 ## Wasm GC fixes taken from TeaVM main
 
 TeaVM 0.17.0's new Wasm GC code generator has faults that TeaVM's main branch
@@ -426,6 +451,7 @@ written against TeaVM 0.16.0. Their state on 0.17.0:
 | Private, static or package-private methods taken as overrides | Still fails. | `instanto-teavm-core-patch`. |
 | A functor that came back from JavaScript cannot be passed as a functor | Fails in 0.16.0 and 0.17.0 under Wasm GC. | `instanto-teavm-jso-patch`. |
 | A throwing catch handler escapes its enclosing try in JavaScript | New in this form; also fails on upstream main. | `instanto-teavm-core-patch`. |
+| Inlining devirtualizes to the wrong method for a returned, null-checked value that can be an array | Fails in 0.17.0 and on main. | `instanto-teavm-core-patch`. |
 
 TeaVM's author takes reports against the current main branch, not stable releases.
 The review fixture still reads tag 0.16.0:

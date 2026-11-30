@@ -61,6 +61,7 @@ import org.teavm.model.instructions.GetElementInstruction;
 import org.teavm.model.instructions.GetFieldInstruction;
 import org.teavm.model.instructions.InvocationType;
 import org.teavm.model.instructions.InvokeInstruction;
+import org.teavm.model.instructions.NullCheckInstruction;
 import org.teavm.model.instructions.PutElementInstruction;
 import org.teavm.model.instructions.PutFieldInstruction;
 import org.teavm.model.instructions.RaiseInstruction;
@@ -862,14 +863,15 @@ public class ClassInference {
     @Override
     public void visit(ExitInstruction insn) {
       if (insn.getValueToReturn() != null) {
-        ValueDependencyInfo resultDependency = thisMethodDep.getResult();
-        int resultDegree = 0;
-        while (resultDependency.hasArrayType() && resultDegree <= MAX_DEGREE) {
-          resultDependency = resultDependency.getArrayItem();
-          addTypesFrom(insn.getValueToReturn().getIndex(), resultDegree, resultDependency);
-          ++resultDegree;
-        }
+        // Only the array items of a returned value are shared with the caller; they belong at
+        // degree 1 and up, as in writeValue. The loop this replaces put them at degree 0.
+        writeValue(thisMethodDep.getResult(), insn.getValueToReturn());
       }
+    }
+
+    @Override
+    public void visit(NullCheckInstruction insn) {
+      assignmentGraphBuilder.addEdge(insn.getValue().getIndex(), insn.getReceiver().getIndex());
     }
 
     @Override

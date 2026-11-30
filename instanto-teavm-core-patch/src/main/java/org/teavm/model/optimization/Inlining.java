@@ -474,10 +474,16 @@ public class Inlining {
           }
         } else {
           for (var type : classInference.typesOf(invoke.getInstance().getIndex())) {
-            if (!(type instanceof ValueType.Object)) {
+            // An array's methods are Object's, as in Devirtualization; skipping arrays would leave
+            // the other types as the only implementations.
+            String className;
+            if (type instanceof ValueType.Array) {
+              className = "java.lang.Object";
+            } else if (type instanceof ValueType.Object) {
+              className = ((ValueType.Object) type).getClassName();
+            } else {
               continue;
             }
-            var className = ((ValueType.Object) type).getClassName();
             MethodReader resolvedMethod =
                 VirtualMethodResolver.resolve(
                     dependencyInfo.getClassSource(), className, invoke.getMethod());
