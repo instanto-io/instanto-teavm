@@ -19,7 +19,9 @@ import org.teavm.vm.spi.TeaVMPlugin;
  *       methods, whose TeaVM bodies give wrong answers for slices and lone surrogates, as {@link
  *       CodePoints};
  *   <li>{@code UUID.randomUUID()}, which TeaVM breaks on pages that are not secure contexts, as
- *       {@link RandomUuids}.
+ *       {@link RandomUuids};
+ *   <li>the {@code e}, {@code E}, {@code g} and {@code G} conversions of {@code String.format} and
+ *       {@code Formatter}, which TeaVM does not have, as {@link ScientificFormats}.
  * </ul>
  *
  * <p>Each addition steps aside when TeaVM already provides the method, so an upgrade that adds it

@@ -30,6 +30,10 @@ final class ClasslibAdditions implements ClassHolderTransformer {
       ValueType.object("java.util.concurrent.ConcurrentHashMap");
   private static final ValueType FUNCTION = ValueType.object("java.util.function.Function");
   private static final ValueType UUID = ValueType.object("java.util.UUID");
+  private static final ValueType APPENDABLE = ValueType.object("java.lang.Appendable");
+  private static final ValueType OBJECTS = ValueType.arrayOf(OBJECT);
+  private static final ValueType LOCALE = ValueType.object("java.util.Locale");
+  private static final String TEAVM_FORMAT_VALUE = "formatValueOfTeaVm";
   private static final ValueType BI_FUNCTION = ValueType.object("java.util.function.BiFunction");
 
   @Override
@@ -44,6 +48,7 @@ final class ClasslibAdditions implements ClassHolderTransformer {
         delegate(cls, context, "offsetByCodePoints", "offset", CHARS, INT, INT, INT, INT, INT);
       }
       case "java.util.UUID" -> delegateRandomUuid(cls, context);
+      case "java.util.Formatter$FormatWriter" -> addScientificFormats(cls, context);
       case "java.util.concurrent.ConcurrentHashMap" -> {
         delegateInstance(cls, context, "computeIfAbsent", OBJECT, FUNCTION, OBJECT);
         delegateInstance(cls, context, "computeIfPresent", OBJECT, BI_FUNCTION, OBJECT);
@@ -71,6 +76,52 @@ final class ClasslibAdditions implements ClassHolderTransformer {
       arguments[index + 1] = emit.var(index + 1, signature[index]);
     }
     emit.invoke(ConcurrentMaps.class.getName(), name, result, arguments).returnValue();
+  }
+
+  /**
+   * Gives TeaVM's formatter the {@code e}, {@code E}, {@code g} and {@code G} conversions. Its
+   * {@code formatValue(char)}, which handles one conversion for the specifier just read, is kept
+   * under another name, and the new body offers each conversion to {@link ScientificFormats} first,
+   * passing the writer's output, arguments, flags, width, precision and locale, and calls the kept
+   * method for any other conversion.
+   */
+  private static void addScientificFormats(ClassHolder cls, ClassHolderTransformerContext context) {
+    MethodDescriptor formatValue =
+        new MethodDescriptor("formatValue", ValueType.CHARACTER, ValueType.VOID);
+    MethodHolder method = cls.getMethod(formatValue);
+    if (method == null
+        || cls.getMethod(
+                new MethodDescriptor(TEAVM_FORMAT_VALUE, ValueType.CHARACTER, ValueType.VOID))
+            != null) {
+      return;
+    }
+    MethodHolder kept =
+        new MethodHolder(
+            new MethodDescriptor(TEAVM_FORMAT_VALUE, ValueType.CHARACTER, ValueType.VOID));
+    kept.setLevel(AccessLevel.PRIVATE);
+    kept.setProgram(method.getProgram());
+    cls.addMethod(kept);
+
+    ValueType writer = ValueType.object(cls.getName());
+    ProgramEmitter emit = ProgramEmitter.create(method, context.getHierarchy());
+    ValueEmitter self = emit.var(0, writer);
+    ValueEmitter conversion = emit.var(1, ValueType.CHARACTER);
+    ValueEmitter handled =
+        emit.invoke(
+            ScientificFormats.class.getName(),
+            "write",
+            ValueType.BOOLEAN,
+            self.getField("out", APPENDABLE),
+            self.getField("args", OBJECTS),
+            self.getField("argumentIndex", INT),
+            conversion,
+            self.getField("flags", INT),
+            self.getField("width", INT),
+            self.getField("precision", INT),
+            self.getField("locale", LOCALE));
+    emit.when(handled.isFalse())
+        .thenDo(() -> self.invokeSpecial(TEAVM_FORMAT_VALUE, ValueType.VOID, conversion));
+    emit.exit();
   }
 
   /** Replaces the body of {@code static UUID randomUUID()} with {@code RandomUuids.random()}. */
