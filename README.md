@@ -74,8 +74,7 @@ centralised here so they can be reviewed and submitted upstream independently.
 fixes or works around, its state upstream, and drafts of the reports still to file.
 
 GWT, Elemental and JSInterop adaptation remains in
-[teavm-compat](https://github.com/instanto-io/teavm-compat). Sarto-specific code
-generation and application runtime libraries remain with Sarto.
+[teavm-compat](https://github.com/instanto-io/teavm-compat).
 The old TeaVM 0.15 suppressed-exception workaround is
 [retired reference source](legacy/README.md); TeaVM 0.16 and later fix it.
 
