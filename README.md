@@ -16,8 +16,7 @@ It provides four things:
 
 The supported baseline is **TeaVM 0.17.0 with Java 21**. Versions follow
 TeaVM's: 0.17.0-SNAPSHOT is built against TeaVM 0.17.0. Applications keep
-using TeaVM's standard Maven plugin. These artifacts have no Sarto runtime
-dependency.
+using TeaVM's standard Maven plugin.
 
 ## Choose only what you need
 
