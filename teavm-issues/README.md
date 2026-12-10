@@ -31,6 +31,7 @@ adopted.
 | `Character.getDirectionality` is missing | `instanto-teavm-classlib`, an approximation | Requested in [#1098](https://github.com/konsoletyper/teavm/issues/1098), open | None: a feature request exists |
 | Seeded `Random.nextInt(bound)` gives a different sequence from the JDK and ignores a subclass's `next(int)` | `instanto-teavm-classlib`, a backport | [#1325](https://github.com/konsoletyper/teavm/issues/1325); fix in the fork linked from [#1341](https://github.com/konsoletyper/teavm/issues/1341) | [review-1341.md](review-1341.md) |
 | `PriorityQueue` removal can leave the heap out of order, and its iterator can skip an element a removal moves | `instanto-teavm-classlib`, a backport | Fix in the fork linked from [#1341](https://github.com/konsoletyper/teavm/issues/1341) | [review-1341.md](review-1341.md) |
+| A DOM node from another window fails a cast to its DOM type, because the check uses the current window's constructor | `DomRealmPlugin` in [webapp-testkit-dom](https://github.com/instanto-io/webapp-testkit) | Not reported | [cross-window-dom-casts.md](cross-window-dom-casts.md) |
 | JUnit `@Rule` fields and methods are ignored in compiled tests | `instanto-teavm-extensions` | [PR #1253](https://github.com/konsoletyper/teavm/pull/1253) declined in that form; the maintainer suggested a class transformer | None |
 
 ## Fixed only as proposals
