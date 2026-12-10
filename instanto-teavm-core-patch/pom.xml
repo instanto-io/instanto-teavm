@@ -83,6 +83,18 @@
   </build>
   <profiles>
     <profile>
+      <!-- Known-failing integration probes, kept out of the normal verification suite. -->
+      <id>issue-1341-review</id>
+      <build><plugins><plugin>
+        <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId>
+        <executions><execution>
+          <id>issue-1341-probes</id><phase>generate-test-sources</phase>
+          <goals><goal>add-test-source</goal></goals>
+          <configuration><sources><source>src/it/issue-1341</source></sources></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
       <id>teavm-browser-tests</id>
       <properties>
         <teavm.junit.js>true</teavm.junit.js>

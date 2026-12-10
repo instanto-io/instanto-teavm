@@ -29,6 +29,8 @@ adopted.
 | `offsetByCodePoints` mishandles an unpaired low surrogate at the lower bound | `instanto-teavm-classlib` | [#1327](https://github.com/konsoletyper/teavm/issues/1327), open | Filed |
 | `ConcurrentHashMap.computeIfAbsent` and `computeIfPresent` keep a mapping when the function returns null | `instanto-teavm-classlib` | [#1328](https://github.com/konsoletyper/teavm/issues/1328), open | Filed |
 | `Character.getDirectionality` is missing | `instanto-teavm-classlib`, an approximation | Requested in [#1098](https://github.com/konsoletyper/teavm/issues/1098), open | None: a feature request exists |
+| Seeded `Random.nextInt(bound)` gives a different sequence from the JDK and ignores a subclass's `next(int)` | `instanto-teavm-classlib`, a backport | [#1325](https://github.com/konsoletyper/teavm/issues/1325); fix in the fork linked from [#1341](https://github.com/konsoletyper/teavm/issues/1341) | [review-1341.md](review-1341.md) |
+| `PriorityQueue` removal can leave the heap out of order, and its iterator can skip an element a removal moves | `instanto-teavm-classlib`, a backport | Fix in the fork linked from [#1341](https://github.com/konsoletyper/teavm/issues/1341) | [review-1341.md](review-1341.md) |
 | JUnit `@Rule` fields and methods are ignored in compiled tests | `instanto-teavm-extensions` | [PR #1253](https://github.com/konsoletyper/teavm/pull/1253) declined in that form; the maintainer suggested a class transformer | None |
 
 ## Fixed only as proposals
@@ -61,6 +63,7 @@ Our workarounds for these are removed; their tests stay as regressions.
 | Inherited or overridden `@Before` and `@After` run more than once | [PR #1262](https://github.com/konsoletyper/teavm/pull/1262), merged by hand as [4cb1b19](https://github.com/konsoletyper/teavm/commit/4cb1b19bff29770e2df6ced960c293dc3db1a1a5) |
 | An optimised field read in a catch handler returns a value from the skipped try path | [#1329](https://github.com/konsoletyper/teavm/issues/1329) |
 | An invalid Wasm GC local after a promise suspends | Fixed by the new Wasm GC code generator |
+| Console byte writes repeat chunks, throw on flush or leave the decoder unusable | [#1335](https://github.com/konsoletyper/teavm/issues/1335); `ConsoleWritesTest` keeps checking it |
 
 ## Not TeaVM faults
 
