@@ -24,6 +24,7 @@ adopted.
 | `BigDecimal.round(MathContext)` returns some values unrounded | Not fixed; `ScientificFormats` rounds with `setScale` | Not reported | [bigdecimal-round-skips-rounding.md](bigdecimal-round-skips-rounding.md) |
 | `UUID.randomUUID()` throws on pages that are not secure contexts, instead of using its fallback | `instanto-teavm-classlib` | Not reported | [random-uuid-insecure-context.md](random-uuid-insecure-context.md) |
 | `String.lines()` is missing | `instanto-teavm-classlib` | Not reported | [string-lines-missing.md](string-lines-missing.md) |
+| `ConcurrentHashMap.newKeySet()` and its `KeySetView` are missing | `ConcurrentMaps.newKeySet` helper; exact API needs a classlib type | Not reported | [concurrent-hash-map-new-key-set.md](concurrent-hash-map-new-key-set.md) |
 | `codePointCount` and `offsetByCodePoints` give wrong answers for array slices and unchecked indices | `instanto-teavm-classlib` | Not reported; related to [#1327](https://github.com/konsoletyper/teavm/issues/1327) | [character-code-point-slices.md](character-code-point-slices.md) |
 | `offsetByCodePoints` mishandles an unpaired low surrogate at the lower bound | `instanto-teavm-classlib` | [#1327](https://github.com/konsoletyper/teavm/issues/1327), open | Filed |
 | `ConcurrentHashMap.computeIfAbsent` and `computeIfPresent` keep a mapping when the function returns null | `instanto-teavm-classlib` | [#1328](https://github.com/konsoletyper/teavm/issues/1328), open | Filed |

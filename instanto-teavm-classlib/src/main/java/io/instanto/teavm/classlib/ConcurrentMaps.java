@@ -5,6 +5,8 @@
  */
 package io.instanto.teavm.classlib;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -18,6 +20,19 @@ import java.util.function.Function;
  */
 public final class ConcurrentMaps {
   private ConcurrentMaps() {}
+
+  /**
+   * Portable equivalent of {@code ConcurrentHashMap.newKeySet()}. TeaVM's class library has neither
+   * the Java 8 static factory nor its {@code KeySetView} type.
+   */
+  public static <K> Set<K> newKeySet() {
+    return Collections.newSetFromMap(new ConcurrentHashMap<K, Boolean>());
+  }
+
+  /** Portable equivalent of {@code ConcurrentHashMap.newKeySet(initialCapacity)}. */
+  public static <K> Set<K> newKeySet(int initialCapacity) {
+    return Collections.newSetFromMap(new ConcurrentHashMap<K, Boolean>(initialCapacity));
+  }
 
   /** {@code ConcurrentHashMap.computeIfAbsent(key, mappingFunction)}. */
   @SuppressWarnings({"unchecked", "java:S1319", "java:S4276"})
