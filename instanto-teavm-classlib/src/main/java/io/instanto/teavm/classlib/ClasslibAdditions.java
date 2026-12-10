@@ -52,11 +52,40 @@ final class ClasslibAdditions implements ClassHolderTransformer {
       case "java.util.concurrent.ConcurrentHashMap" -> {
         delegateInstance(cls, context, "computeIfAbsent", OBJECT, FUNCTION, OBJECT);
         delegateInstance(cls, context, "computeIfPresent", OBJECT, BI_FUNCTION, OBJECT);
+        addNewKeySet(cls, context);
       }
       default -> {
         // No additions needed for other classes
       }
     }
+  }
+
+  /** Adds the Java 8 static {@code newKeySet()} factories. */
+  private static void addNewKeySet(ClassHolder cls, ClassHolderTransformerContext context) {
+    ValueType keySetView = ValueType.object("java.util.concurrent.ConcurrentHashMap$KeySetView");
+    addNewKeySet(cls, context, new MethodDescriptor("newKeySet", keySetView), keySetView, false);
+    addNewKeySet(
+        cls, context, new MethodDescriptor("newKeySet", INT, keySetView), keySetView, true);
+  }
+
+  private static void addNewKeySet(
+      ClassHolder cls,
+      ClassHolderTransformerContext context,
+      MethodDescriptor descriptor,
+      ValueType keySetView,
+      boolean withCapacity) {
+    if (cls.getMethod(descriptor) != null) return;
+    MethodHolder method = new MethodHolder(descriptor);
+    method.setLevel(AccessLevel.PUBLIC);
+    method.getModifiers().add(ElementModifier.STATIC);
+    ProgramEmitter emit = ProgramEmitter.create(method, context.getHierarchy());
+    ValueEmitter map =
+        withCapacity
+            ? emit.construct(
+                "java.util.concurrent.ConcurrentHashMap", emit.var(1, ValueType.INTEGER))
+            : emit.construct("java.util.concurrent.ConcurrentHashMap");
+    emit.construct("java.util.concurrent.ConcurrentHashMap$KeySetView", map).returnValue();
+    cls.addMethod(method);
   }
 
   /**

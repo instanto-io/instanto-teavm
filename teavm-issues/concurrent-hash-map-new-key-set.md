@@ -41,9 +41,15 @@ static <K> ConcurrentHashMap.KeySetView<K, Boolean> newKeySet(int initialCapacit
 Add compiler tests for `newKeySet()`, `newKeySet(4)`, `add`, `remove`,
 `contains`, iteration and `clear`.
 
-## Workaround
+## Implemented fix here
 
-Use the portable idiom, available here as
+`instanto-teavm-classlib` supplies a fresh TeaVM class-library type named
+`org.teavm.classlib.java.util.concurrent.TConcurrentHashMap$KeySetView` and
+adds the two static factories to `ConcurrentHashMap`. The view is written
+against TeaVM's map API; it does not reuse the JDK implementation. The
+transformer also preserves the `newKeySet(int)` capacity hint.
+
+The portable fallback remains available as
 `io.instanto.teavm.classlib.ConcurrentMaps.newKeySet()`:
 
 ```java
@@ -56,9 +62,9 @@ or directly:
 Set<String> values = Collections.newSetFromMap(new ConcurrentHashMap<>());
 ```
 
-The semantics used by Sarto are the same: a mutable, thread-safe set backed by
-`ConcurrentHashMap`, with weakly consistent iteration. It does not provide the
-missing `KeySetView` type to code that names it explicitly.
+Both forms provide the same mutable, thread-safe set semantics. The exact
+`ConcurrentHashMap.newKeySet()` API is now available to code compiled with this
+classlib addition.
 
 ## Status
 
