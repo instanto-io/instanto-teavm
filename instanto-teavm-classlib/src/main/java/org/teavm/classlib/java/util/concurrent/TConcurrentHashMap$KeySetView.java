@@ -7,6 +7,7 @@ package org.teavm.classlib.java.util.concurrent;
 
 import java.util.AbstractSet;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -46,7 +47,10 @@ public class TConcurrentHashMap$KeySetView extends AbstractSet<Object> {
 
   @Override
   public Iterator<Object> iterator() {
-    return map.keySet().iterator();
+    // Through Map: on ConcurrentHashMap itself javac would call the JDK's keySet(), which returns
+    // a KeySetView and which TeaVM's map does not have.
+    Map<Object, Object> entries = map;
+    return entries.keySet().iterator();
   }
 
   @Override

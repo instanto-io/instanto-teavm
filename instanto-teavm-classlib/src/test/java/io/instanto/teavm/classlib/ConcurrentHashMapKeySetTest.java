@@ -10,6 +10,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.Test;
@@ -45,5 +48,24 @@ public class ConcurrentHashMapKeySetTest {
     assertTrue(values.add(1));
     assertTrue(values.add(2));
     assertEquals(2, values.size());
+  }
+
+  @Test
+  public void newKeySetCanBeIteratedAndCopied() {
+    Set<String> values = ConcurrentHashMap.newKeySet();
+    values.add("alpha");
+    values.add("beta");
+
+    Set<String> seen = new HashSet<>();
+    for (String value : values) {
+      seen.add(value);
+    }
+    assertEquals(Set.of("alpha", "beta"), seen);
+    assertEquals(2, List.copyOf(values).size());
+
+    Iterator<String> iterator = values.iterator();
+    iterator.next();
+    iterator.remove();
+    assertEquals(1, values.size());
   }
 }
