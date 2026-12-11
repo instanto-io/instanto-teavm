@@ -22,6 +22,9 @@ import org.teavm.vm.spi.TeaVMPlugin;
  *       {@link RandomUuids};
  *   <li>the {@code e}, {@code E}, {@code g} and {@code G} conversions of {@code String.format} and
  *       {@code Formatter}, which TeaVM does not have, as {@link ScientificFormats}.
+ *   <li>seeded {@code Random.nextInt(int)}, which differs from the JDK, and {@code PriorityQueue}
+ *       removal, which can leave the heap out of order, as backports installed by {@link
+ *       ClasslibBackports}.
  * </ul>
  *
  * <p>Each addition steps aside when TeaVM already provides the method, so an upgrade that adds it
@@ -32,5 +35,6 @@ public final class ClasslibAdditionsPlugin implements TeaVMPlugin {
   @Override
   public void install(TeaVMHost host) {
     host.add(new ClasslibAdditions());
+    host.add(new ClasslibBackports());
   }
 }

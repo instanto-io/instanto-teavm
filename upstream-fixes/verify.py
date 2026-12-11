@@ -18,7 +18,8 @@ CASES = {
     "class-init": ["ClassInitializationTest", "UmbrellaCatchTest", "JoinAfterCatchTest"],
     "field": ["RepeatedFieldReadTest", "RepeatedFieldReadEliminationTest"],
     "timer": ["TimerTest", "GlobalInvocationTest", "TopLevelReceiverTest"],
-    "minifier": ["MinifierCaptureTest", "TopLevelCollisionTest"],
+    "minifier": ["MinifierCaptureTest", "TopLevelCollisionTest", "ExpandedMinifierTest",
+                 "GlobalNameCollisionTest", "GlobalMinifierTest"],
     "wasm": ["PromiseTest", "PromiseVariantsTest"],
     "functor-array": ["FunctorArrayTest"],
 }
@@ -62,12 +63,14 @@ def main():
         tree.mkdir()
         for case in cases:
             patch = here / "patches" / f"{case}.patch"
-            names = [line[6:] for line in patch.read_text().splitlines() if line.startswith("--- a/")]
+            lines = patch.read_text().splitlines()
+            originals = {line[6:] for line in lines if line.startswith("--- a/")}
+            names = [line[6:] for line in lines if line.startswith("+++ b/")]
             for name in names:
                 path = tree / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 # Several patches may touch one file; start from upstream only once.
-                if not path.exists():
+                if name in originals and not path.exists():
                     path.write_text(upstream(name))
             subprocess.run(["git", "apply", "--check", str(patch)], cwd=tree, check=True)
             subprocess.run(["git", "apply", str(patch)], cwd=tree, check=True)

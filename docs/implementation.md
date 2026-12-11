@@ -445,7 +445,7 @@ written against TeaVM 0.16.0. Their state on 0.17.0:
 | Class initialization on exception paths | Fixed upstream ([#1289](https://github.com/konsoletyper/teavm/pull/1289)). | Patch removed; tests kept. |
 | Cached field reads in catch handlers | Fixed upstream. | Not carried. |
 | Global timer calls become null member calls | Still fails. | `instanto-teavm-jso-patch`. [timer.patch](../upstream-fixes/patches/timer.patch) |
-| JSBody parameter name capture | Still fails. | Not carried; [minifier.patch](../upstream-fixes/patches/minifier.patch). |
+| JSBody parameter name capture, including names the script reads as globals | Still fails. | Not carried; [minifier.patch](../upstream-fixes/patches/minifier.patch). |
 | Invalid Wasm local after promise suspension | Fixed by the new Wasm GC code generator. | Not carried. |
 | Callbacks in arrays and varargs are not converted | Still fails. | `instanto-teavm-jso-patch`. [functor-array.patch](../upstream-fixes/patches/functor-array.patch) |
 | Private, static or package-private methods taken as overrides | Still fails. | `instanto-teavm-core-patch`. |
@@ -653,6 +653,25 @@ ranges, including U+060C, U+066A and U+FB29. This is still an approximation,
 not a complete Unicode bidi table: marks within right-to-left blocks and other
 weak or neutral characters may differ from the JDK. Use a proper Unicode bidi
 data implementation when exact classification is required.
+
+Two corrections come from the fixes linked from
+[TeaVM #1341](https://github.com/konsoletyper/teavm/issues/1341), after the
+[review](../teavm-issues/review-1341.md) of them. `Random.nextInt(bound)` uses the
+JDK's specified algorithm, so a seed gives the JDK's sequence and a subclass's
+`next(int)` is the bit source. `PriorityQueue` restores heap order in both
+directions after removing an element, and its iterator returns elements that a
+removal moves behind it. Both still fail on TeaVM 0.17.0 without them.
+
+`ClasslibBackports` installs these by copying method templates into TeaVM's own
+`Random` and `PriorityQueue` class models, and adds one private iterator class. It
+replaces no whole class. The templates' fields describe TeaVM's existing layout;
+if that layout or a signature changes in a TeaVM upgrade, compilation fails
+instead of producing a wrong class. SpotBugs reports unwritten fields in the
+templates because they are never instantiated; the browser tests exercise the
+installed methods in their real classes.
+
+A third fix from that review, for console byte writes and flushing, is in TeaVM
+0.17.0. Its tests remain in `ConsoleWritesTest`.
 
 ## Releases
 

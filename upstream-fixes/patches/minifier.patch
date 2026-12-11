@@ -1,5 +1,185 @@
+diff --git a/core/src/main/java/org/teavm/backend/javascript/rendering/Renderer.java b/core/src/main/java/org/teavm/backend/javascript/rendering/Renderer.java
+index 0d2f38e..435b2b6 100644
+--- a/core/src/main/java/org/teavm/backend/javascript/rendering/Renderer.java
++++ b/core/src/main/java/org/teavm/backend/javascript/rendering/Renderer.java
+@@ -30,7 +30,9 @@ import java.util.Set;
+ import java.util.function.IntFunction;
+ import org.teavm.ast.AsyncMethodNode;
+ import org.teavm.ast.ControlFlowEntry;
++import org.teavm.ast.InvocationExpr;
+ import org.teavm.ast.MethodNode;
++import org.teavm.ast.RecursiveVisitor;
+ import org.teavm.ast.RegularMethodNode;
+ import org.teavm.ast.analysis.LocationGraphBuilder;
+ import org.teavm.ast.decompilation.DecompilationException;
+@@ -40,6 +42,7 @@ import org.teavm.backend.javascript.codegen.SourceWriter;
+ import org.teavm.backend.javascript.spi.GeneratedBy;
+ import org.teavm.backend.javascript.spi.Generator;
+ import org.teavm.backend.javascript.spi.InjectedBy;
++import org.teavm.backend.javascript.spi.VariableNameProvider;
+ import org.teavm.backend.javascript.templating.JavaScriptTemplateFactory;
+ import org.teavm.cache.AstCacheEntry;
+ import org.teavm.cache.AstDependencyExtractor;
+@@ -722,6 +725,7 @@ public class Renderer implements RenderingManager {
+     }
+ 
+     private void renderInitializer(MethodReader method) {
++        variableNameGenerator.clear();
+         MethodReference ref = method.getReference();
+         writer.emitMethod(ref.getDescriptor());
+         writer.startVariableDeclaration().appendInit(ref);
+@@ -823,6 +827,7 @@ public class Renderer implements RenderingManager {
+     }
+ 
+     private void renderBody(MethodHolder method, Decompiler decompiler, boolean isFunction) {
++        variableNameGenerator.clear();
+         MethodReference ref = method.getReference();
+         writer.emitMethod(ref.getDescriptor());
+ 
+@@ -852,6 +857,7 @@ public class Renderer implements RenderingManager {
+                     name -> createGenerator(name, method, classes));
+         }
+ 
++        reserveNames(generator, reference);
+         var async = asyncMethods.contains(reference);
+         renderMethodPrologue(reference, method.getModifiers(), isFunction);
+         methodBodyRenderer.renderNative(generator, async, reference);
+@@ -918,12 +924,37 @@ public class Renderer implements RenderingManager {
+             node = entry.method;
+         }
+ 
++        reserveInjectedNames(node);
+         methodBodyRenderer.setCurrentMethod(node);
+         renderMethodPrologue(method.getReference(), method.getModifiers(), isFunction);
+         methodBodyRenderer.render(node, async);
+         threadLibraryUsed |= methodBodyRenderer.isThreadLibraryUsed();
+     }
+ 
++    private void reserveNames(Object generator, MethodReference method) {
++        if (generator instanceof VariableNameProvider) {
++            variableNameGenerator.reserveNames(((VariableNameProvider) generator)
++                    .getReservedVariableNames(services, method));
++        }
++    }
++
++    private void reserveInjectedNames(MethodNode node) {
++        var visitor = new RecursiveVisitor() {
++            @Override
++            public void visit(InvocationExpr expr) {
++                reserveNames(context.getInjector(expr.getMethod()), expr.getMethod());
++                super.visit(expr);
++            }
++        };
++        if (node instanceof RegularMethodNode) {
++            ((RegularMethodNode) node).getBody().acceptVisitor(visitor);
++        } else {
++            for (var part : ((AsyncMethodNode) node).getBody()) {
++                part.getStatement().acceptVisitor(visitor);
++            }
++        }
++    }
++
+     private void renderMethodPrologue(MethodReference reference, Set<ElementModifier> modifier, boolean isFunction) {
+         methodBodyRenderer.renderParameters(reference, modifier, isFunction);
+         if (!isFunction) {
+diff --git a/core/src/main/java/org/teavm/backend/javascript/rendering/VariableNameGenerator.java b/core/src/main/java/org/teavm/backend/javascript/rendering/VariableNameGenerator.java
+index 7a8af65..3beb2aa 100644
+--- a/core/src/main/java/org/teavm/backend/javascript/rendering/VariableNameGenerator.java
++++ b/core/src/main/java/org/teavm/backend/javascript/rendering/VariableNameGenerator.java
+@@ -16,6 +16,7 @@
+ package org.teavm.backend.javascript.rendering;
+ 
+ import java.util.ArrayList;
++import java.util.Collection;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+@@ -36,6 +37,10 @@ public class VariableNameGenerator {
+         this.currentMethod = currentMethod;
+     }
+ 
++    public void reserveNames(Collection<String> names) {
++        usedVariableNames.addAll(names);
++    }
++
+     public void clear() {
+         cachedVariableNames.clear();
+         usedVariableNames.clear();
+@@ -72,7 +77,7 @@ public class VariableNameGenerator {
+             String name;
+             do {
+                 name = RenderingUtil.indexToId(cachedVariableNameLastIndex++);
+-            } while (RenderingUtil.KEYWORDS.contains(name));
++            } while (RenderingUtil.KEYWORDS.contains(name) || !usedVariableNames.add(name));
+             cachedVariableNames.add(name);
+         }
+         return cachedVariableNames.get(index);
+@@ -82,18 +87,15 @@ public class VariableNameGenerator {
+         var variable = currentMethod != null && index < currentMethod.getVariables().size()
+                 ? currentMethod.getVariables().get(index)
+                 : null;
+-        if (variable != null && variable.getName() != null) {
+-            String result = "$" + RenderingUtil.escapeName(variable.getName());
+-            if (RenderingUtil.KEYWORDS.contains(result) || !usedVariableNames.add(result)) {
+-                String base = result;
+-                int suffix = 0;
+-                do {
+-                    result = base + "_" + suffix++;
+-                } while (!usedVariableNames.add(result));
+-            }
+-            return result;
+-        } else {
+-            return "var$" + index;
++        String result = variable != null && variable.getName() != null
++                ? "$" + RenderingUtil.escapeName(variable.getName()) : "var$" + index;
++        if (RenderingUtil.KEYWORDS.contains(result) || !usedVariableNames.add(result)) {
++            String base = result;
++            int suffix = 0;
++            do {
++                result = base + "_" + suffix++;
++            } while (!usedVariableNames.add(result));
+         }
++        return result;
+     }
+ }
+diff --git a/core/src/main/java/org/teavm/backend/javascript/spi/VariableNameProvider.java b/core/src/main/java/org/teavm/backend/javascript/spi/VariableNameProvider.java
+new file mode 100644
+index 0000000..341e690
+--- /dev/null
++++ b/core/src/main/java/org/teavm/backend/javascript/spi/VariableNameProvider.java
+@@ -0,0 +1,30 @@
++/*
++ *  Copyright 2016 Alexey Andreev.
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *       http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++package org.teavm.backend.javascript.spi;
++
++import java.util.Collection;
++import org.teavm.common.ServiceRepository;
++import org.teavm.model.MethodReference;
++
++/**
++ * Optional contract for generators and injectors that use identifiers in embedded code.
++ */
++public interface VariableNameProvider {
++    /**
++     * Called before the enclosing method's parameter and local names are allocated.
++     */
++    Collection<String> getReservedVariableNames(ServiceRepository services, MethodReference methodRef);
++}
 diff --git a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyAstEmitter.java b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyAstEmitter.java
-index 1147b955d..c401b68cd 100644
+index 1147b95..73bd7f9 100644
 --- a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyAstEmitter.java
 +++ b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyAstEmitter.java
 @@ -15,9 +15,12 @@
@@ -15,72 +195,85 @@ index 1147b955d..c401b68cd 100644
  import org.teavm.backend.javascript.codegen.SourceWriter;
  import org.teavm.backend.javascript.rendering.AstWriter;
  import org.teavm.backend.javascript.rendering.DefaultGlobalNameWriter;
-@@ -171,20 +174,39 @@ public class JSBodyAstEmitter implements JSBodyEmitter {
-     @Override
-     public void emit(GeneratorContext context, SourceWriter writer, MethodReference methodRef) {
-         var astWriter = new AstWriter(writer, new DefaultGlobalNameWriter());
-+        Set<String> identifiers = new HashSet<>();
+@@ -33,6 +36,7 @@ public class JSBodyAstEmitter implements JSBodyEmitter {
+     public final AstNode rootAst;
+     private String[] parameterNames;
+     private JsBodyImportInfo[] imports;
++    private Set<String> reservedVariableNames = new HashSet<>();
+ 
+     JSBodyAstEmitter(boolean isStatic, MethodReference method, AstNode ast, AstNode rootAst, String[] parameterNames,
+             JsBodyImportInfo[] imports) {
+@@ -42,6 +46,17 @@ public class JSBodyAstEmitter implements JSBodyEmitter {
+         this.rootAst = rootAst;
+         this.parameterNames = parameterNames;
+         this.imports = imports;
 +        rootAst.visit(node -> {
 +            if (node instanceof Name) {
-+                identifiers.add(((Name) node).getIdentifier());
++                reservedVariableNames.add(((Name) node).getIdentifier());
 +            }
 +            return true;
 +        });
-+        Set<String> reserved = new HashSet<>(identifiers);
-+        for (int i = 1; i <= parameterNames.length + (isStatic ? 0 : 1); ++i) {
-+            reserved.add(context.getParameterName(i));
-+        }
-+        int reservedCount = reserved.size();
-         int paramIndex = 1;
-         if (!isStatic) {
--            int index = paramIndex++;
--            astWriter.declareNameEmitter("this", (w, prec) -> w.append(context.getParameterName(index)));
-+            String name = parameterAlias("this", context.getParameterName(paramIndex++), identifiers, reserved, writer);
-+            astWriter.declareNameEmitter("this", (w, prec) -> w.append(name));
-         }
-         for (var parameterName : parameterNames) {
--            int index = paramIndex++;
--            astWriter.declareNameEmitter(parameterName, (w, prec) -> w.append(context.getParameterName(index)));
-+            String name = parameterAlias(parameterName, context.getParameterName(paramIndex++),
-+                    identifiers, reserved, writer);
-+            astWriter.declareNameEmitter(parameterName, (w, prec) -> w.append(name));
-         }
-         for (var importInfo : imports) {
-             astWriter.declareNameEmitter(importInfo.alias,
-                     (w, prec) -> w.appendFunction(context.importModule(importInfo.fromModule)));
-         }
-         astWriter.hoist(rootAst);
-+        // A script's top-level let, const or function can also reuse a generated parameter name.
-+        // A block gives those declarations their own scope, after the aliases have been read.
-+        boolean aliased = reserved.size() > reservedCount;
-+        if (aliased) {
-+            writer.append('{').indent().softNewLine();
-+        }
-         if (ast instanceof Block) {
-             for (Node child = ast.getFirstChild(); child != null; child = child.getNext()) {
-                 astWriter.print((AstNode) child);
-@@ -194,5 +216,24 @@ public class JSBodyAstEmitter implements JSBodyEmitter {
-             astWriter.print(ast);
-             writer.softNewLine();
-         }
-+        if (aliased) {
-+            writer.outdent().append('}').softNewLine();
-+        }
 +    }
 +
-+    private String parameterAlias(String original, String parameter, Set<String> identifiers, Set<String> reserved,
-+            SourceWriter writer) {
-+        if (original.equals(parameter) || !identifiers.contains(parameter)) {
-+            return parameter;
-+        }
-+        // Avoid capturing a generated parameter name inside a script's nested scope.
-+        // Choose against every identifier, including free names and existing aliases.
-+        int index = 0;
-+        String alias;
-+        do {
-+            alias = "$jsbody$" + index++;
-+        } while (!reserved.add(alias));
-+        writer.append("let ").append(alias).ws().append('=').ws().append(parameter).append(';').softNewLine();
-+        return alias;
++    @Override
++    public Set<String> getReservedVariableNames() {
++        return reservedVariableNames;
      }
+ 
+     @Override
+diff --git a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyEmitter.java b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyEmitter.java
+index a6c1aca..2125cba 100644
+--- a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyEmitter.java
++++ b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyEmitter.java
+@@ -15,6 +15,8 @@
+  */
+ package org.teavm.jso.impl;
+ 
++import java.util.Collection;
++import java.util.List;
+ import org.teavm.backend.javascript.codegen.SourceWriter;
+ import org.teavm.backend.javascript.spi.GeneratorContext;
+ import org.teavm.backend.javascript.spi.InjectorContext;
+@@ -32,4 +34,8 @@ public interface JSBodyEmitter {
+     JsBodyImportInfo[] imports();
+ 
+     boolean isStatic();
++
++    default Collection<String> getReservedVariableNames() {
++        return List.of();
++    }
+ }
+diff --git a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyGenerator.java b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyGenerator.java
+index 8109863..7df415c 100644
+--- a/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyGenerator.java
++++ b/jso/impl/src/main/java/org/teavm/jso/impl/JSBodyGenerator.java
+@@ -15,14 +15,17 @@
+  */
+ package org.teavm.jso.impl;
+ 
++import java.util.Collection;
+ import org.teavm.backend.javascript.codegen.SourceWriter;
+ import org.teavm.backend.javascript.spi.Generator;
+ import org.teavm.backend.javascript.spi.GeneratorContext;
+ import org.teavm.backend.javascript.spi.Injector;
+ import org.teavm.backend.javascript.spi.InjectorContext;
++import org.teavm.backend.javascript.spi.VariableNameProvider;
++import org.teavm.common.ServiceRepository;
+ import org.teavm.model.MethodReference;
+ 
+-public class JSBodyGenerator implements Injector, Generator {
++public class JSBodyGenerator implements Injector, Generator, VariableNameProvider {
+     @Override
+     public void generate(InjectorContext context, MethodReference methodRef) {
+         JSBodyRepository emitterRepository = context.getService(JSBodyRepository.class);
+@@ -36,4 +39,10 @@ public class JSBodyGenerator implements Injector, Generator {
+         JSBodyEmitter emitter = emitterRepository.emitters.get(methodRef);
+         emitter.emit(context, writer, methodRef);
+     }
++
++    @Override
++    public Collection<String> getReservedVariableNames(ServiceRepository services, MethodReference methodRef) {
++        var repository = services.getService(JSBodyRepository.class);
++        return repository.emitters.get(methodRef).getReservedVariableNames();
++    }
  }
