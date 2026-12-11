@@ -22,10 +22,13 @@ using TeaVM's standard Maven plugin.
 
 The organisation's `io.instanto:instanto-teavm-pom`, maintained in
 [instanto-poms](https://github.com/instanto-io/instanto-poms), manages the
-versions. Inheriting it does not install these extensions or start a TeaVM
+versions. A project that inherits it gets the classlib and the compiler
+patches in every module, so nothing it compiles with TeaVM needs to declare
+them. Inheriting it does not install the JUnit extensions or start a TeaVM
 compilation.
 
-Add the classlib artifact to the module whose Java code TeaVM compiles:
+A project that cannot inherit the POM adds the classlib artifact to the
+module whose Java code TeaVM compiles:
 
 ```xml
 <dependency>
