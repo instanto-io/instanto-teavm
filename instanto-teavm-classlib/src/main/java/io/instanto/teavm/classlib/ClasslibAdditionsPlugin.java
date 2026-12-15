@@ -14,6 +14,7 @@ import org.teavm.vm.spi.TeaVMPlugin;
  *
  * <ul>
  *   <li>{@code String.lines()}, as {@link StringAdditions#lines(String)};
+ *   <li>{@code Collection.parallelStream()}, as {@link CollectionAdditions#parallelStream};
  *   <li>{@code Character.getDirectionality(char)} and {@code (int)}, as {@link Directionality};
  *   <li>{@code Character.codePointCount(char[], int, int)} and both {@code offsetByCodePoints}
  *       methods, whose TeaVM bodies give wrong answers for slices and lone surrogates, as {@link

@@ -1,0 +1,4 @@
+This module is instanto-teavm-classlib. The file tells instanto-teavm-pom (instanto-poms)
+not to add instanto-teavm-classlib to this module's dependencies, as it does for every other
+child: here that would be a dependency on itself, which Maven refuses to build. The TeaVM
+compiler fixes still apply.
