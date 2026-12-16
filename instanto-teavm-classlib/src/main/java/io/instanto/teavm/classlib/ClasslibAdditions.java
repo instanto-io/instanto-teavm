@@ -40,6 +40,7 @@ final class ClasslibAdditions implements ClassHolderTransformer {
   public void transformClass(ClassHolder cls, ClassHolderTransformerContext context) {
     switch (cls.getName()) {
       case "java.lang.String" -> addStringLines(cls, context);
+      case "java.util.Collection" -> addParallelStream(cls, context);
       case "java.lang.Character" -> {
         addDirectionality(cls, context, ValueType.CHARACTER);
         addDirectionality(cls, context, ValueType.INTEGER);
@@ -173,6 +174,26 @@ final class ClasslibAdditions implements ClassHolderTransformer {
             "lines",
             STREAM,
             emit.var(0, ValueType.object("java.lang.String")))
+        .returnValue();
+    cls.addMethod(method);
+  }
+
+  /**
+   * {@code default Stream<E> parallelStream()}, calling {@code
+   * CollectionAdditions.parallelStream(this)}. Subtypes inherit it, so {@code List} and {@code Set}
+   * get it too.
+   */
+  private static void addParallelStream(ClassHolder cls, ClassHolderTransformerContext context) {
+    MethodDescriptor parallelStream = new MethodDescriptor("parallelStream", STREAM);
+    if (cls.getMethod(parallelStream) != null) return;
+    MethodHolder method = new MethodHolder(parallelStream);
+    method.setLevel(AccessLevel.PUBLIC);
+    ProgramEmitter emit = ProgramEmitter.create(method, context.getHierarchy());
+    emit.invoke(
+            CollectionAdditions.class.getName(),
+            "parallelStream",
+            STREAM,
+            emit.var(0, ValueType.object("java.util.Collection")))
         .returnValue();
     cls.addMethod(method);
   }
