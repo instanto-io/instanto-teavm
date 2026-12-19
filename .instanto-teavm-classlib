@@ -1,4 +1,4 @@
-This POM is the parent of instanto-teavm-classlib. The file tells instanto-teavm-pom
-(instanto-poms) not to add instanto-teavm-classlib to this module's dependencies, as it does
-for every other child: the classlib inherits this POM, so that would be a cycle, which Maven
-refuses to build. The TeaVM compiler fixes still apply.
+This POM is the parent of instanto-teavm-classlib and instanto-teavm-onejar. The file tells
+instanto-teavm-pom (instanto-poms) not to add those two artifacts to this module's
+dependencies, as it does for every other child: they inherit this POM, so that would be a
+cycle, which Maven refuses to build. The TeaVM compiler fixes still apply.
